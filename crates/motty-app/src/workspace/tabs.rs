@@ -100,6 +100,13 @@ pub(super) struct Rename {
     pub focus: FocusHandle,
 }
 
+/// A By Project heading's name field: renaming writes a Project Alias.
+pub(super) struct HeadingRename {
+    pub folder: PathBuf,
+    pub text: String,
+    pub focus: FocusHandle,
+}
+
 /// A group of tabs in the panel, under its heading.
 pub(super) struct Group {
     pub heading: Option<String>,
@@ -546,6 +553,20 @@ impl Workspace {
                 Pick::Divider(true),
             );
         }
+        m.sub(
+            "Group By",
+            [
+                ("None", Grouping::None),
+                ("Project", Grouping::Project),
+                ("Date", Grouping::Date),
+            ]
+            .into_iter()
+            .map(|(label, g)| {
+                let on = !self.inbox && self.grouping == g;
+                (Item::new(label).checked(on), Pick::Group(g))
+            })
+            .collect(),
+        );
         m.item(Item::new("About This Tab…"), Pick::About);
         m.separator();
         m.item(Item::new("Close Tab"), Pick::Close);
@@ -1021,6 +1042,127 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Starts renaming a By Project heading, from its current name.
+    pub(super) fn start_heading_rename(
+        &mut self,
+        folder: PathBuf,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        cx.on_focus_out(&focus, window, |this, _, window, cx| {
+            this.finish_heading_rename(true, window, cx)
+        })
+        .detach();
+        self.heading_rename = Some(HeadingRename {
+            folder,
+            text: name,
+            focus,
+        });
+        cx.notify();
+    }
+
+    fn on_heading_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        match ks.key.as_str() {
+            "enter" => self.finish_heading_rename(true, window, cx),
+            "escape" => self.finish_heading_rename(false, window, cx),
+            _ => {
+                if let Some(r) = self.heading_rename.as_mut()
+                    && edit_query(&mut r.text, ks)
+                {
+                    cx.notify();
+                }
+            }
+        }
+        cx.stop_propagation();
+    }
+
+    /// Ends renaming a heading; keeping the name saves it as the folder's
+    /// Project Alias rule (an empty name removes the alias).
+    fn finish_heading_rename(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(r) = self.heading_rename.take() else {
+            return;
+        };
+        if keep {
+            let rules = with_project_alias(self.config.tab_rules.clone(), &r.folder, &r.text);
+            if rules != self.config.tab_rules {
+                match motty_theme::config::save_tab_rules(&rules) {
+                    Ok(_) => {
+                        self.config.tab_rules = rules;
+                        super::reload_all(cx);
+                    }
+                    Err(e) => tracing::error!("couldn't save the project alias: {e}"),
+                }
+            }
+        }
+        if r.focus.is_focused(window) {
+            self.activate(self.active, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// A By Project heading's name while it's renamed.
+    pub(super) fn heading_field(
+        &self,
+        r: &HeadingRename,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let t = &self.theme;
+        div()
+            .id("rename-heading")
+            .track_focus(&r.focus)
+            .on_key_down(cx.listener(Self::on_heading_key))
+            .flex_1()
+            .min_w_0()
+            .h(px(20.))
+            .px(px(5.))
+            .ml(px(-5.))
+            .flex()
+            .items_center()
+            .rounded(px(5.))
+            .bg(motty_render::hsla(t.tabs.active.background))
+            .border(px(1.5))
+            .border_color(motty_render::hsla(motty_theme::Rgba::rgb(0x047afe)))
+            .overflow_hidden()
+            .child(div().flex_none().child(r.text.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(1.5))
+                    .h(px(13.))
+                    .bg(motty_render::hsla(motty_theme::Rgba::rgb(0x047afe))),
+            )
+            .into_any_element()
+    }
+
+    /// Right-click on a By Project heading.
+    pub(super) fn show_heading_menu(
+        &mut self,
+        folder: PathBuf,
+        heading: String,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entries = vec![Entry::Item(Item::new("Rename…"))];
+        let this = cx.entity().downgrade();
+        native_menu::popup(entries, at, None, window, cx, move |picked, window, cx| {
+            if picked == 0 {
+                let _ = this.update(cx, |this, cx| {
+                    this.start_heading_rename(folder.clone(), heading.clone(), window, cx)
+                });
+            }
+        });
+    }
+
     /// Moves the tab at `from` to `to` (Move Up/Down, dragging); the panel
     /// keeps the order from then on.
     pub(super) fn move_tab(
@@ -1273,11 +1415,16 @@ impl Workspace {
             }
             Grouping::Project => {
                 let mut groups: Vec<Group> = Vec::new();
+                let home = dirs::home_dir();
                 for ix in order {
-                    let folder = self.tab_folder(&self.tabs[ix], cx);
+                    let folder = match &self.tabs[ix].content {
+                        Content::Panes(t) => t.first_folder(cx),
+                        Content::Search(s) => s.read(cx).folder(),
+                    };
                     let root = folder.as_deref().map(project_root);
                     let heading = match &root {
-                        Some(root) => project_name(root),
+                        Some(root) => project_alias(&self.config.tab_rules, root, home.clone())
+                            .unwrap_or_else(|| project_name(root)),
                         None => "Other".into(),
                     };
                     match groups
@@ -1294,13 +1441,6 @@ impl Workspace {
                 }
                 groups
             }
-        }
-    }
-
-    fn tab_folder(&self, tab: &Tab, cx: &App) -> Option<PathBuf> {
-        match &tab.content {
-            Content::Panes(t) => t.folder(cx),
-            Content::Search(s) => s.read(cx).folder(),
         }
     }
 
@@ -1360,6 +1500,71 @@ fn project_root(folder: &Path) -> PathBuf {
         .to_path_buf()
 }
 
+/// The Project Alias a rule gives `root`'s tabs, as the By Project
+/// heading.
+fn project_alias(
+    rules: &[motty_theme::tab_rule::TabRule],
+    root: &Path,
+    home: Option<PathBuf>,
+) -> Option<String> {
+    let facts = motty_theme::tab_rule::Facts {
+        cwd: Some(root.to_path_buf()),
+        home,
+        ..Default::default()
+    };
+    rules
+        .iter()
+        .filter(|r| r.path.is_some() && r.matches(&facts))
+        .find_map(|r| r.alias.clone())
+        .filter(|a| !a.is_empty())
+}
+
+/// `rules` with `root`'s Project Alias set to `name` (or taken out when
+/// it's empty): its own `path` rule is edited, or a new one goes first.
+fn with_project_alias(
+    mut rules: Vec<motty_theme::tab_rule::TabRule>,
+    root: &Path,
+    name: &str,
+) -> Vec<motty_theme::tab_rule::TabRule> {
+    let path = tilde(root);
+    let own = |r: &motty_theme::tab_rule::TabRule| {
+        r.path.as_deref() == Some(path.as_str())
+            && r.command.is_none()
+            && r.agent.is_none()
+            && r.host.is_none()
+            && r.file.is_none()
+    };
+    let name = name.trim();
+    match rules.iter().position(own) {
+        Some(ix) => {
+            rules[ix].alias = (!name.is_empty()).then(|| name.to_owned());
+            let r = &rules[ix];
+            if r.alias.is_none() && r.icon.is_none() && r.title.is_none() {
+                rules.remove(ix);
+            }
+        }
+        None if !name.is_empty() => rules.insert(
+            0,
+            motty_theme::tab_rule::TabRule {
+                path: Some(path),
+                alias: Some(name.to_owned()),
+                ..Default::default()
+            },
+        ),
+        None => {}
+    }
+    rules
+}
+
+/// `~/x` for a folder under home, as rules are written by hand.
+fn tilde(path: &Path) -> String {
+    match dirs::home_dir().and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
 fn project_name(root: &Path) -> String {
     if dirs::home_dir().as_deref() == Some(root) {
         return "~".into();
@@ -1372,6 +1577,31 @@ fn project_name(root: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_alias_round_trip() {
+        use motty_theme::tab_rule::TabRule;
+        let root = Path::new("/srv/api");
+        let other = TabRule {
+            command: Some("vim*".into()),
+            icon: Some("vim".into()),
+            ..Default::default()
+        };
+        let rules = with_project_alias(vec![other.clone()], root, "API");
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[0].path.as_deref(), Some("/srv/api"));
+        assert_eq!(project_alias(&rules, root, None).as_deref(), Some("API"));
+        // A folder inside the project gets the same name.
+        assert_eq!(
+            project_alias(&rules, Path::new("/srv/api/src"), None).as_deref(),
+            Some("API")
+        );
+        let renamed = with_project_alias(rules, root, "Backend");
+        assert_eq!(renamed.len(), 2);
+        assert_eq!(renamed[0].alias.as_deref(), Some("Backend"));
+        // An empty name removes the rule it made, and leaves others alone.
+        assert_eq!(with_project_alias(renamed, root, " "), vec![other]);
+    }
 
     #[test]
     fn indices_follow_a_move() {

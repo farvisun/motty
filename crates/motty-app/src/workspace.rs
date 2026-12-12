@@ -200,6 +200,16 @@ impl Panes {
         self.focused.folder(cx)
     }
 
+    /// The folder of the pane the tab started from (its first one), so a
+    /// split tab stays in one sidebar group wherever focus goes.
+    fn first_folder(&self, cx: &App) -> Option<std::path::PathBuf> {
+        self.root
+            .leaves()
+            .first()
+            .and_then(|pane| pane.folder(cx))
+            .or_else(|| self.folder(cx))
+    }
+
     /// The focused pane's title.
     fn title(&self, cx: &App) -> String {
         self.focused.title(cx)
@@ -313,6 +323,8 @@ pub struct Workspace {
     auto_hide_count: Option<usize>,
     /// A tab's name being typed.
     renaming: Option<tabs::Rename>,
+    /// A By Project heading being renamed (its Project Alias).
+    heading_rename: Option<tabs::HeadingRename>,
     /// View › Pin Window: above other apps' windows.
     pinned: bool,
     /// The Quick Terminal (see `quick_terminal`): hides when it loses
@@ -721,6 +733,7 @@ impl Workspace {
             auto_hide_count: None,
             order: Default::default(),
             renaming: None,
+            heading_rename: None,
             pinned: false,
             quick: false,
             _subscriptions: subscriptions,
@@ -2380,6 +2393,19 @@ impl Workspace {
         let id = SharedString::from(format!("group-{heading}"));
         let folded = self.collapsed.contains(&heading);
         let color = hsla(t.token.tertiary);
+        if let (Some(r), Some(f)) = (&self.heading_rename, &folder)
+            && r.folder == *f
+        {
+            return div()
+                .pt(px(6.))
+                .pl(px(SIDEBAR_TEXT_INSET))
+                .pr(px(8.))
+                .flex()
+                .text_size(px(11.))
+                .child(self.heading_field(r, cx))
+                .into_any_element();
+        }
+        let project = self.grouping == tabs::Grouping::Project;
         // Clicking the heading folds its section; the chevron shows on
         // hover, and stays while folded.
         let name = div()
@@ -2399,13 +2425,38 @@ impl Workspace {
             )
             .on_click(cx.listener({
                 let heading = heading.clone();
-                move |this, _, _, cx| {
+                let folder = folder.clone();
+                move |this, event: &gpui::ClickEvent, window, cx| {
                     if !this.collapsed.remove(&heading) {
                         this.collapsed.insert(heading.clone());
                     }
+                    // A double-click renames a project instead: the first
+                    // click's fold is undone above.
+                    if event.click_count() == 2
+                        && project
+                        && let Some(folder) = folder.clone()
+                    {
+                        this.start_heading_rename(folder, heading.clone(), window, cx);
+                    }
                     cx.notify();
                 }
-            }));
+            }))
+            .when(project && folder.is_some(), |d| {
+                let (folder, heading) = (folder.clone().unwrap_or_default(), heading.clone());
+                d.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.show_heading_menu(
+                            folder.clone(),
+                            heading.clone(),
+                            event.position,
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+            });
         div()
             .id(id.clone())
             .group(id.clone())
