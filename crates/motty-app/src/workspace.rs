@@ -8,11 +8,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, Context, DispatchPhase, Entity, EntityId,
-    FocusHandle, Focusable, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task, Transformation, Window,
-    WindowAppearance, WindowBackgroundAppearance, canvas, div, percentage, point, prelude::*, px,
-    svg,
+    AnyElement, App, BoxShadow, Context, DispatchPhase, Entity, EntityId, FocusHandle, Focusable,
+    FontWeight, Hsla, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, Pixels, Point,
+    SharedString, Subscription, Task, Transformation, Window, WindowAppearance,
+    WindowBackgroundAppearance, canvas, div, percentage, point, prelude::*, px, svg,
 };
 use motty_render::{TerminalStyle, hsla};
 use motty_term::alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
@@ -325,6 +324,8 @@ pub struct Workspace {
     renaming: Option<tabs::Rename>,
     /// A By Project heading being renamed (its Project Alias).
     heading_rename: Option<tabs::HeadingRename>,
+    /// Redraws while a tab spinner shows; see [`SPINNER_STEP`].
+    spinner: std::cell::RefCell<Option<Task<()>>>,
     /// View › Pin Window: above other apps' windows.
     pinned: bool,
     /// The Quick Terminal (see `quick_terminal`): hides when it loses
@@ -734,6 +735,7 @@ impl Workspace {
             order: Default::default(),
             renaming: None,
             heading_rename: None,
+            spinner: Default::default(),
             pinned: false,
             quick: false,
             _subscriptions: subscriptions,
@@ -2931,18 +2933,61 @@ fn system_badges(system: &motty_term::SystemState, color: Hsla) -> Vec<AnyElemen
 /// The folder `motty worktree` makes worktrees in.
 pub(crate) const WORKTREES: &str = ".worktrees";
 
-fn badge_icon(badge: Badge, ix: usize, t: &Theme) -> AnyElement {
+/// Tab spinners turn in steps, a redraw each: an animation would redraw
+/// the whole window every display frame (120 a second on ProMotion) for as
+/// long as an agent works. Twelve steps of 75 ms keep the 900 ms turn.
+const SPINNER_STEP: Duration = Duration::from_millis(75);
+const SPINNER_STEPS: u128 = 12;
+
+thread_local! {
+    /// Set while a window's frame draws a spinner.
+    static SPINNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// How far round the spinners are, in turns, the same for all of them.
+fn spinner_turn() -> f32 {
+    static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let step = EPOCH
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis()
+        / SPINNER_STEP.as_millis();
+    (step % SPINNER_STEPS) as f32 / SPINNER_STEPS as f32
+}
+
+impl Workspace {
+    /// Redraws at each spinner step while this frame showed a spinner.
+    fn keep_spinning(&self, spinning: bool, cx: &mut Context<Self>) {
+        let mut spinner = self.spinner.borrow_mut();
+        if !spinning {
+            *spinner = None;
+            return;
+        }
+        if spinner.is_some() {
+            return;
+        }
+        *spinner = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(SPINNER_STEP).await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+}
+
+fn badge_icon(badge: Badge, _ix: usize, t: &Theme) -> AnyElement {
     let icon = |path: &'static str, color: Hsla| {
         svg().path(path).flex_none().size(px(12.)).text_color(color)
     };
     match badge {
-        Badge::Running => icon("icons/loader-circle.svg", hsla(t.token.tertiary))
-            .with_animation(
-                ("tab-spinner", ix),
-                Animation::new(Duration::from_millis(900)).repeat(),
-                |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
-            )
-            .into_any_element(),
+        Badge::Running => {
+            SPINNING.with(|s| s.set(true));
+            icon("icons/loader-circle.svg", hsla(t.token.tertiary))
+                .with_transformation(Transformation::rotate(percentage(spinner_turn())))
+                .into_any_element()
+        }
         Badge::Awaiting => icon("icons/hand.svg", gpui::rgb(0xff9500).into()).into_any_element(),
         Badge::Error => {
             icon("icons/triangle-alert.svg", gpui::rgb(0xff3b30).into()).into_any_element()
@@ -3443,6 +3488,7 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::note_window_bounds(window);
+        SPINNING.with(|s| s.set(false));
         self.refresh_looks(cx);
         let tear_off = self.watch_tear_off(cx);
         self.auto_hide_sidebar();
@@ -3659,6 +3705,7 @@ impl Render for Workspace {
             .children(tab_bar)
             .child(title_band);
 
+        self.keep_spinning(SPINNING.with(std::cell::Cell::get), cx);
         let root = div().id("workspace");
         self.register_menu_actions(root, cx)
             .relative()
