@@ -27,6 +27,10 @@ All notable changes to Motty are listed here. The format follows [Keep a Changel
 - release bundles and the DMG precompile the Metal shaders instead of compiling them at each launch ([34278e9](https://github.com/farvisun/motty/commit/34278e9))
 - `cargo xtask perf` measures Motty and Otty side by side ([ea3c3cb](https://github.com/farvisun/motty/commit/ea3c3cb))
 
+### Miscellaneous
+
+- Motty is licensed under Apache-2.0 only (it was MIT or Apache-2.0), with a NOTICE file ([9399f75](https://github.com/farvisun/motty/commit/9399f75))
+
 ### Documentation
 
 - Otty 1.6 gaps, and performance results with how to measure them ([957b06b](https://github.com/farvisun/motty/commit/957b06b)) ([ee9008a](https://github.com/farvisun/motty/commit/ee9008a))
