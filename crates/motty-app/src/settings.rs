@@ -375,6 +375,44 @@ fn choice(key: &'static str, options: &[(&str, &str)], current: &str) -> Control
     }
 }
 
+/// Settings ▸ Agents ▸ Notifications: one choice standing for the two
+/// `privilege-notify-agent-*` switches, which stay what the config holds.
+const NOTIFY_KEY: &str = "agent-notifications";
+
+fn notify_choice(complete: bool, awaiting: bool) -> Control {
+    let mut options = vec![
+        ("Off", "off"),
+        ("When Awaiting Input", "awaiting"),
+        ("When Completes or Awaiting Input", "both"),
+    ];
+    // Only the old switches could say this; keep it showing when they do.
+    if complete && !awaiting {
+        options.push(("When Task Completes", "complete"));
+    }
+    let current = match (complete, awaiting) {
+        (false, false) => "Off",
+        (false, true) => "When Awaiting Input",
+        (true, true) => "When Completes or Awaiting Input",
+        (true, false) => "When Task Completes",
+    };
+    choice(NOTIFY_KEY, &options, current)
+}
+
+/// What the choice writes: both default to on, so "both" removes the keys.
+fn notify_pairs(choice: Option<&str>) -> Vec<(&'static str, Option<Value>)> {
+    let off = || Some(Value::Boolean(false));
+    let (complete, awaiting) = match choice {
+        Some("off") => (off(), off()),
+        Some("awaiting") => (off(), None),
+        Some("complete") => (None, off()),
+        _ => (None, None),
+    };
+    vec![
+        ("privilege-notify-agent-task-complete", complete),
+        ("privilege-notify-agent-awaiting-input", awaiting),
+    ]
+}
+
 /// Keeps a font or theme name that's set but not offered, so it shows.
 fn names_choice(
     key: &'static str,
@@ -824,7 +862,11 @@ impl SettingsWindow {
 
     /// Saves one key and applies it everywhere.
     fn apply(&mut self, key: &str, value: Option<Value>, cx: &mut Context<Self>) {
-        match motty_theme::config::save(&[(key, value)]) {
+        let pairs = match key {
+            NOTIFY_KEY => notify_pairs(value.as_ref().and_then(Value::as_str)),
+            _ => vec![(key, value)],
+        };
+        match motty_theme::config::save(&pairs) {
             Ok(_) => {
                 self.status = None;
                 crate::workspace::reload_all(cx);
@@ -1898,16 +1940,6 @@ impl SettingsWindow {
                 b.agent_awaiting,
             ),
             (
-                "Notify When Task Completes",
-                "privilege-notify-agent-task-complete",
-                b.notify_complete,
-            ),
-            (
-                "Notify When Awaiting Input",
-                "privilege-notify-agent-awaiting-input",
-                b.notify_awaiting,
-            ),
-            (
                 "Prevent Sleep While Processing",
                 "privilege-caffeinate-agent-processing",
                 b.caffeinate,
@@ -1933,6 +1965,16 @@ impl SettingsWindow {
                 .dimmed(!any),
             );
         }
+        rows.push(
+            row(
+                Agents,
+                "Agent Behavior",
+                "Notifications",
+                Some("A banner when an agent waits for you, and when it finishes a task"),
+                notify_choice(b.notify_complete, b.notify_awaiting),
+            )
+            .dimmed(!any),
+        );
         rows.push(row(
             Agents,
             "Agent Behavior",
@@ -4165,6 +4207,32 @@ impl SettingsWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notifications_choice_writes_both_switches() {
+        let f = Some(Value::Boolean(false));
+        assert_eq!(
+            notify_pairs(Some("off")),
+            vec![
+                ("privilege-notify-agent-task-complete", f.clone()),
+                ("privilege-notify-agent-awaiting-input", f.clone()),
+            ]
+        );
+        assert_eq!(notify_pairs(Some("awaiting"))[0].1, f);
+        assert_eq!(notify_pairs(Some("awaiting"))[1].1, None);
+        assert!(notify_pairs(Some("both")).iter().all(|(_, v)| v.is_none()));
+        let Control::Choice {
+            current, options, ..
+        } = notify_choice(false, true)
+        else {
+            panic!("a choice");
+        };
+        assert_eq!(options[current].0.as_ref(), "When Awaiting Input");
+        let Control::Choice { options, .. } = notify_choice(true, true) else {
+            panic!("a choice");
+        };
+        assert_eq!(options.len(), 3);
+    }
 
     #[test]
     fn digits_are_grouped() {
