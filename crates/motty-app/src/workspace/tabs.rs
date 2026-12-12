@@ -152,6 +152,8 @@ enum Pick {
     Privilege(Privilege),
     DefaultPrivileges,
     FocusPane(crate::panes::PaneItem),
+    /// About this Pane ▸ Terminate: the pane's running program.
+    Terminate(gpui::Entity<crate::terminal_view::TerminalView>),
     RenameDivider,
     /// A row that only shows something.
     Nothing,
@@ -694,8 +696,8 @@ impl Workspace {
             );
         }
         let mut about = Vec::new();
-        if let Some(v) = &view {
-            let v = v.read(cx);
+        if let Some(entity) = &view {
+            let v = entity.read(cx);
             about.push((
                 Item::new(format!("Pane {}", v.id)).enabled(false),
                 Pick::Nothing,
@@ -704,6 +706,14 @@ impl Workspace {
                 Item::new(v.process.clone().unwrap_or_else(|| "shell".into())).enabled(false),
                 Pick::Nothing,
             ));
+            // Hidden at an idle prompt: only a program the shell started.
+            if v.runs_program() {
+                let program = v.process.clone().unwrap_or_else(|| "Program".into());
+                about.push((
+                    Item::new(format!("Terminate {program}")),
+                    Pick::Terminate(entity.clone()),
+                ));
+            }
             about.push((
                 Item::new("Copy Pane ID"),
                 Pick::Action(Box::new(crate::actions::CopyText {
@@ -854,6 +864,7 @@ impl Workspace {
                     self.focus_pane(view, window, cx);
                 }
             }
+            Pick::Terminate(view) => view.update(cx, |v, cx| v.quit_program(cx)),
             Pick::Close => self.close_asking(super::closing::Closing::Tab(ix), window, cx),
             Pick::Group(g) => {
                 self.grouping = g;

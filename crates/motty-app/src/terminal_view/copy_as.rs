@@ -90,9 +90,15 @@ impl TerminalView {
         }))
     }
 
+    /// Whether a program the shell started is in front, not the shell.
+    pub(crate) fn runs_program(&self) -> bool {
+        let shell = self.session.pid() as i32;
+        self.session.foreground_pid().is_some_and(|p| p != shell)
+    }
+
     /// Quit ⟨program⟩: SIGTERM to the foreground process group, then
     /// SIGKILL if it's still there two seconds later. Never the shell.
-    fn quit_program(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn quit_program(&mut self, cx: &mut Context<Self>) {
         let shell = self.session.pid() as i32;
         let Some(pgid) = self.session.foreground_pid().filter(|&p| p != shell) else {
             return;
