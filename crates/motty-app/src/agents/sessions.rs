@@ -1382,6 +1382,7 @@ pub fn resume_command(agent: &str, id: &str, launch: Option<&str>) -> Option<Str
         "codex" => format!("resume {id}"),
         "opencode" | "kimi" | "pi" | "omp" => format!("--session {id}"),
         "antigravity" => format!("--conversation {id}"),
+        "kiro" => format!("chat --resume-id {id}"),
         _ => return None,
     };
     Some(format!("{} {args}", launch_command(agent, launch)?))

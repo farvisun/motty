@@ -16,7 +16,7 @@ pub struct Agent {
     pub command: &'static str,
 }
 
-pub const CATALOG: [Agent; 12] = [
+pub const CATALOG: [Agent; 13] = [
     agent("claude", "Claude Code", "claude"),
     agent("codex", "Codex", "codex"),
     agent("opencode", "OpenCode", "opencode"),
@@ -29,6 +29,7 @@ pub const CATALOG: [Agent; 12] = [
     agent("codebuddy", "CodeBuddy CLI", "codebuddy"),
     agent("antigravity", "Antigravity CLI", "agy"),
     agent("copilot", "Copilot CLI", "copilot"),
+    agent("kiro", "Kiro CLI", "kiro-cli"),
 ];
 
 const fn agent(id: &'static str, label: &'static str, command: &'static str) -> Agent {
@@ -40,6 +41,12 @@ pub fn by_id(id: &str) -> Option<&'static Agent> {
 }
 
 pub fn by_command(process: &str) -> Option<&'static Agent> {
+    // Kiro's chat runs as its own program under `kiro-cli`.
+    let process = if process == "kiro-cli-chat" {
+        "kiro-cli"
+    } else {
+        process
+    };
     CATALOG.iter().find(|a| a.command == process)
 }
 

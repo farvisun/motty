@@ -3473,7 +3473,7 @@ impl SettingsWindow {
         let agent = &agents::CATALOG[ix];
         let env = hooks::Env::current();
         let path = hooks::target(agent.id, &env);
-        let plugin = matches!(agent.id, "opencode" | "pi" | "omp" | "copilot");
+        let plugin = matches!(agent.id, "opencode" | "pi" | "omp" | "copilot" | "kiro");
         let what = if plugin {
             "Motty's own file there, deleted again when the switch is off."
         } else {

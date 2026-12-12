@@ -186,7 +186,13 @@ fn report_for(agent: &str, payload: &Value, args: &[String]) -> Option<Report> {
             | "TurnStarted",
         ) => (
             AgentState::Processing,
-            str_at(payload, &["prompt"]).map(clip),
+            // Kiro hands the prompt over in `USER_PROMPT`, not the payload.
+            str_at(payload, &["prompt"]).map(clip).or_else(|| {
+                std::env::var("USER_PROMPT")
+                    .ok()
+                    .filter(|p| !p.is_empty())
+                    .map(|p| clip(&p))
+            }),
         ),
         Some("PreInvocation") => (AgentState::Processing, None),
         Some(

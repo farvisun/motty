@@ -46,6 +46,7 @@ pub fn target(id: &str, env: &Env) -> Option<PathBuf> {
         "reasonix" => env.dir("REASONIX_HOME", ".reasonix").join("settings.json"),
         "kimi" => env.dir("KIMI_CODE_HOME", ".kimi-code").join("config.toml"),
         "copilot" => env.dir("COPILOT_HOME", ".copilot").join("hooks/motty.json"),
+        "kiro" => env.dir("KIRO_HOME", ".kiro").join("hooks/motty.json"),
         "antigravity" => env.home.join(".gemini/config/hooks.json"),
         "opencode" => env
             .dir("XDG_CONFIG_HOME", ".config")
@@ -68,6 +69,7 @@ pub fn config_home(id: &str, env: &Env) -> Option<(PathBuf, Option<&'static str>
         "grok" => (Some("GROK_HOME"), ".grok"),
         "reasonix" => (Some("REASONIX_HOME"), ".reasonix"),
         "copilot" => (Some("COPILOT_HOME"), ".copilot"),
+        "kiro" => (Some("KIRO_HOME"), ".kiro"),
         "pi" => (Some("PI_CODING_AGENT_DIR"), ".pi/agent"),
         "omp" => (None, ".omp/agent"),
         "cursor" => (None, ".cursor"),
@@ -104,6 +106,9 @@ pub fn note(id: &str) -> Option<&'static str> {
         "antigravity" | "pi" | "omp" => {
             "This agent doesn't report waiting for approval, so its tab never shows the hand."
         }
+        "kiro" => {
+            "Needs Kiro CLI's V3 engine; hooks load when a session starts, so restart open sessions."
+        }
         _ => return None,
     })
 }
@@ -114,7 +119,7 @@ pub fn installed(id: &str, env: &Env) -> bool {
         return false;
     };
     match id {
-        "opencode" | "pi" | "omp" | "copilot" => path.exists(),
+        "opencode" | "pi" | "omp" | "copilot" | "kiro" => path.exists(),
         "kimi" => std::fs::read_to_string(&path).is_ok_and(|s| s.contains(&marker("kimi"))),
         "antigravity" => read_json(&path)
             .ok()
@@ -207,6 +212,31 @@ pub fn install(id: &str, env: &Env, cli: &Cli) -> Result<PathBuf, String> {
             let text = pretty(&json!({"version": 1, "hooks": hooks}));
             write(&path, &text).map(|_| path)
         }
+        "kiro" => {
+            // Kiro V3's standalone hooks: a file of its own in the hooks
+            // folder, read at session start. Payloads name their event.
+            let hooks: Vec<Value> = [
+                "SessionStart",
+                "UserPromptSubmit",
+                "PreToolUse",
+                "PermissionRequest",
+                "Stop",
+                "SessionEnd",
+            ]
+            .into_iter()
+            .map(|event| {
+                json!({
+                    "name": format!("motty-{}", event.to_ascii_lowercase()),
+                    "description": "Tells Motty's tab what Kiro is doing.",
+                    "trigger": event,
+                    "action": {"type": "command", "command": cli.command("kiro", Some(event))},
+                    "timeout": 10,
+                })
+            })
+            .collect();
+            let text = pretty(&json!({"version": "v1", "hooks": hooks}));
+            write(&path, &text).map(|_| path)
+        }
         "kimi" => {
             let src = read_text(&path)?;
             let mut out = remove_kimi(&src);
@@ -251,7 +281,7 @@ pub fn uninstall(id: &str, env: &Env) -> Result<PathBuf, String> {
     let path = target(id, env).ok_or_else(|| format!("Motty can't set up {id}"))?;
     let hook = hook_id(id);
     match id {
-        "opencode" | "pi" | "omp" | "copilot" => match std::fs::remove_file(&path) {
+        "opencode" | "pi" | "omp" | "copilot" | "kiro" => match std::fs::remove_file(&path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
             _ => Ok(path),
         },
@@ -675,6 +705,19 @@ mod tests {
         uninstall("antigravity", &env).unwrap();
         assert!(!installed("antigravity", &env));
 
+        install("kiro", &env, &cli()).unwrap();
+        assert!(installed("kiro", &env));
+        let v = read_json(&target("kiro", &env).unwrap()).unwrap();
+        assert_eq!(v["version"], "v1");
+        assert_eq!(v["hooks"][3]["trigger"], "PermissionRequest");
+        assert!(
+            v["hooks"][3]["action"]["command"]
+                .as_str()
+                .unwrap()
+                .ends_with("hook kiro PermissionRequest")
+        );
+        uninstall("kiro", &env).unwrap();
+        assert!(!installed("kiro", &env));
         install("copilot", &env, &cli()).unwrap();
         assert!(installed("copilot", &env));
         uninstall("copilot", &env).unwrap();
