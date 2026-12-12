@@ -31,24 +31,24 @@ Size: S (under a day), M (a few days), L (a week or more). Priority 1 (later) to
 
 | # | Feature | Otty key / values | Motty status | Size | Prio | Phase |
 |---|---|---|---|---|---|---|
-| A1 | Kiro CLI: V3 hooks, badges, notifications, History, Open Quickly, resume, fork | — | missing | M | 4 | A |
+| A1 | Kiro CLI: V3 hooks, badges, notifications, History, Open Quickly, resume, fork | — | partial: hooks, badges, resume done (`ecb370f`); History and Fork wait for Kiro's V3 journal format | M | 4 | A |
 | A2 | Agent profiles: several config homes per agent, Connect for detected folders, pane remembers its home, open profile in new tab | `agent-profile` (list, `id\|name\|path`) | missing (single `<agent>.home` exists) | L | 4 | A |
 | A3 | Waiting on background work: quiet arc, `>_` for shells, hover card names it; Claude waiting on another session stays busy | — | missing | M | 3 | A |
-| A4 | Agent notifications as one choice: Off / When Awaiting Input / When Completes or Awaiting Input | UI over `privilege-notify-agent-task-complete` + `-awaiting-input` | partial (two toggles) | S | 3 | A |
+| A4 | Agent notifications as one choice: Off / When Awaiting Input / When Completes or Awaiting Input | UI over `privilege-notify-agent-task-complete` + `-awaiting-input` | has (`e3de8b8`) | S | 3 | A |
 | A5 | Agent icons on Open Quickly session rows | — | missing | S | 2 | A |
 | B1 | Tab icon plates | `tab-icon-style` auto/none/orb/rectangle/square/bare; `tab-icon-color` auto/dark/light/tinted; `tab-icon-dim-inactive` no-dim/dim/borderless; `tab-icon-placement` default `separate` | missing | M | 4 | B |
 | B2 | Split tab avatar stack (+N, animated); Inbox rows wear plates | — | missing | M | 3 | B |
-| B3 | Sidebar Group By submenu (tab menu, new-tab menu, hover preview); By Project captions with rename → Project Alias and drag to reorder; By Date with Inbox headings; divider `+` opens in section folder | — | missing | L | 4 | B |
+| B3 | Sidebar Group By submenu (tab menu, new-tab menu, hover preview); By Project captions with rename → Project Alias and drag to reorder; By Date with Inbox headings; divider `+` opens in section folder | — | partial: Group By in the tab menu, renamable By Project headings (Project Alias), split tab keeps its first pane's group (`312084e`); dragging headings, Group By in the new-tab menu and hover preview still missing | L | 4 | B |
 | C1 | History reads like a conversation; bottom glass bar (History, Resume, Send to Chat, Open In, Copy); ⌘A | — | partial (toolbar) | M | 3 | C |
 | C2 | Folder tab glass footer (Back/Forward, Go Up, Go to Folder, Hidden Files, Find, Send to Chat, Open In); restored folder stays a folder | — | partial | M | 2 | C |
 | C3 | Files panel: single click expands; keyboard (←/→, Return/⌘↓, ⌘↑, Esc, ↓ from filter); hover row buttons; Quick Look follows ↑/↓; tree kept on new tab/split | `files-file-action`, `files-folder-action` otty/default-app/reveal | partial | M | 4 | C |
-| C4 | Terminate the running program from About this Pane | — | missing | S | 3 | C |
-| C5 | Mouse-over focus in every pane kind; not while a button is held or over a divider | `focus-follows-mouse` | partial (terminals) | S | 2 | C |
-| C6 | Settings search: ⌘F, "Card › Setting" results with highlight, title matches first, finds recipes | — | partial | S | 3 | C |
+| C4 | Terminate the running program from About this Pane | — | has (`da00081`) | S | 3 | C |
+| C5 | Mouse-over focus in every pane kind; not while a button is held or over a divider | `focus-follows-mouse` | has: every pane kind follows the pointer (`panes.rs`); web pane not checked by hand | S | 2 | C |
+| C6 | Settings search: ⌘F, "Card › Setting" results with highlight, title matches first, finds recipes | — | has: ⌘F, ranked results, "Section › Group" headings, highlighted match, recipes found (`c6e4e0a`) | S | 3 | C |
 | C7 | Theme picker: miniature cards, Light/Dark apart, opens on Current; "Light Theme" group name with a dark theme set | — | partial | M | 2 | C |
-| D1 | Tab to Resolve Paths: typos + Finglish, highlight, Esc/⌘Z undo, candidate list | `autocomplete-tab-resolve-path` (bool, off) | missing | M | 4 | D |
+| D1 | Tab to Resolve Paths: typos + Finglish, highlight, Esc/⌘Z undo, candidate list | `autocomplete-tab-resolve-path` (bool, off) | partial: typos + Finglish, Esc/⌘Z undo (`4e2c4da`); no highlight on the written path, several matches fall back to the shell instead of a candidate list | M | 4 | D |
 | D2 | Plain ssh panes report their prompt (Prompt Queue, waits) | — | missing | M | 3 | D |
-| D3 | `theme list --json` with colours; `config set` refuses bad enum values | — | partial | S | 2 | D |
+| D3 | `theme list --json` with colours; `config set` refuses bad enum values | — | has: `theme list --json` carries colours; `config set` rejects bad enum values and unknown themes | S | 2 | D |
 
 Not planned from the changelog: pinyin, romaji and Hangul in D1 (Finglish instead); Windows beta;
 tailcat links (Otty's own service).
