@@ -4,6 +4,33 @@ All notable changes to Motty are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
+### Features
+
+- **agents:** Kiro CLI joins the supported agents, with its V3 hooks (state badges and notifications) and resume (`kiro-cli chat --resume-id`) ([ecb370f](https://github.com/farvisun/motty/commit/ecb370f))
+- **settings:** agent notifications are one Notifications choice (both, when done, when waiting, none) instead of two switches ([e3de8b8](https://github.com/farvisun/motty/commit/e3de8b8))
+- **tabs:** About this Pane can terminate the program running in the pane ([da00081](https://github.com/farvisun/motty/commit/da00081))
+- **settings:** search ranks titles first, highlights the matches and shows where each result lives; ⌘F starts a search ([c6e4e0a](https://github.com/farvisun/motty/commit/c6e4e0a))
+- **sidebar:** Group By (none, project, date) in the tab menu, and project headings can be renamed (double-click or right-click), saved as a tab rule alias ([312084e](https://github.com/farvisun/motty/commit/312084e))
+- **autocomplete:** Tab to Resolve Paths (`autocomplete-tab-resolve-path`) fixes typos in the path being typed and finds Persian folder names typed in Finglish; Esc or ⌘Z puts back what you typed ([4e2c4da](https://github.com/farvisun/motty/commit/4e2c4da))
+- **app:** `MOTTY_PERF=<file>` records frame times, input latency and launch timings ([b7ef9a8](https://github.com/farvisun/motty/commit/b7ef9a8))
+
+### Performance
+
+- **app:** new tabs, splits and windows no longer list every installed font: a new tab takes 8 ms instead of 136 ms, and a launch is about 250 ms shorter ([37256d0](https://github.com/farvisun/motty/commit/37256d0))
+- **sidebar:** the tab spinner turns in steps instead of redrawing the window every frame: 2.4% CPU instead of 21% while an agent works ([6e49233](https://github.com/farvisun/motty/commit/6e49233))
+- **app:** the Shell › Ports menu looks up listening ports at most every 15 s while the panes' processes stay the same ([641f140](https://github.com/farvisun/motty/commit/641f140))
+
+### Build
+
+- release bundles and the DMG precompile the Metal shaders instead of compiling them at each launch ([34278e9](https://github.com/farvisun/motty/commit/34278e9))
+- `cargo xtask perf` measures Motty and Otty side by side ([ea3c3cb](https://github.com/farvisun/motty/commit/ea3c3cb))
+
+### Documentation
+
+- Otty 1.6 gaps, and performance results with how to measure them ([957b06b](https://github.com/farvisun/motty/commit/957b06b)) ([ee9008a](https://github.com/farvisun/motty/commit/ee9008a))
+
 ## [0.4.0] - 2026-11-11
 
 ### Features
@@ -297,7 +324,8 @@ First public release.
 - vendor alacritty_terminal with a pushed-lines counter ([6d68c3b](https://github.com/farvisun/motty/commit/6d68c3b))
 - **xtask:** bundle the AppleScript dictionary ([0919404](https://github.com/farvisun/motty/commit/0919404))
 
-[Unreleased]: https://github.com/farvisun/motty/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/farvisun/motty/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/farvisun/motty/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/farvisun/motty/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/farvisun/motty/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/farvisun/motty/compare/v0.3.1...v0.3.2
