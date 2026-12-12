@@ -375,6 +375,48 @@ fn choice(key: &'static str, options: &[(&str, &str)], current: &str) -> Control
     }
 }
 
+/// Where a row ranks for a search, `None` when it doesn't match: its
+/// title first (a title starting with the query before one containing
+/// it), then its card or section, then its description.
+fn search_rank(r: &Row, query: &str) -> Option<u8> {
+    let title = r.title.to_lowercase();
+    if title.starts_with(query) {
+        Some(0)
+    } else if title.contains(query) {
+        Some(1)
+    } else if r.group.to_lowercase().contains(query)
+        || r.section.title().to_lowercase().contains(query)
+    {
+        Some(2)
+    } else if r
+        .description
+        .as_ref()
+        .is_some_and(|d| d.to_lowercase().contains(query))
+    {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+/// `title` with the first match of `query` marked.
+fn highlighted(title: &SharedString, query: &str, bg: Hsla) -> gpui::StyledText {
+    let text = gpui::StyledText::new(title.clone());
+    let query = query.trim().to_lowercase();
+    let lower = title.to_lowercase();
+    // Lowercasing must keep byte offsets for the range to land on the title.
+    match lower.find(&query) {
+        Some(start) if !query.is_empty() && lower.len() == title.len() => {
+            let style = gpui::HighlightStyle {
+                background_color: Some(bg),
+                ..Default::default()
+            };
+            text.with_highlights([(start..start + query.len(), style)])
+        }
+        _ => text,
+    }
+}
+
 /// Settings ▸ Agents ▸ Notifications: one choice standing for the two
 /// `privilege-notify-agent-*` switches, which stay what the config holds.
 const NOTIFY_KEY: &str = "agent-notifications";
@@ -443,6 +485,8 @@ pub struct SettingsWindow {
     focus: FocusHandle,
     section: Section,
     query: String,
+    /// ⌘F put the caret in the search field, before anything is typed.
+    search_open: bool,
     config: Config,
     themes: Vec<(String, Mode)>,
     /// Every installed family, listed once: CoreText is slow to list them.
@@ -690,6 +734,7 @@ impl SettingsWindow {
             focus,
             section,
             query: String::new(),
+            search_open: false,
             config: crate::load_config(),
             themes,
             all_fonts,
@@ -719,6 +764,7 @@ impl SettingsWindow {
             self.section = section;
             self.epoch += 1;
         }
+        self.search_open = false;
         self.query.clear();
         self.recording = None;
         self.editing = None;
@@ -1061,10 +1107,17 @@ impl SettingsWindow {
             window.remove_window();
             return;
         }
+        if m.platform && ks.key == "f" {
+            self.query.clear();
+            self.search_open = true;
+            cx.stop_propagation();
+            return cx.notify();
+        }
         if m.platform || m.control {
             return;
         }
         match ks.key.as_str() {
+            "escape" if self.query.is_empty() => self.search_open = false,
             "escape" => self.query.clear(),
             "backspace" => {
                 self.query.pop();
@@ -2918,6 +2971,8 @@ struct Colors {
     switch_off: Hsla,
     accent: Hsla,
     error: Hsla,
+    /// Behind the part of a title a search matched.
+    match_bg: Hsla,
 }
 
 impl Colors {
@@ -2947,6 +3002,7 @@ impl Colors {
             switch_off: c(0xe2e2e2, 0x3c3c3c),
             accent: hsla(Rgba::rgb(0x34c759)),
             error: hsla(Rgba::rgb(0xe5484d)),
+            match_bg: hsla(Rgba::rgb(0xffd60a).with_alpha(if dark { 0.35 } else { 0.45 })),
         }
     }
 }
@@ -2964,21 +3020,20 @@ impl Render for SettingsWindow {
         let all = self.rows(cx);
         let query = self.query.trim().to_lowercase();
         let searching = !query.is_empty();
-        let shown: Vec<Row> = all
-            .into_iter()
-            .filter(|r| {
-                if searching {
-                    r.title.to_lowercase().contains(&query)
-                        || r.description
-                            .as_ref()
-                            .is_some_and(|d| d.to_lowercase().contains(&query))
-                        || r.group.to_lowercase().contains(&query)
-                        || r.section.title().to_lowercase().contains(&query)
-                } else {
-                    r.section == self.section
-                }
-            })
-            .collect();
+        let shown: Vec<Row> = if searching {
+            // Title matches first, then the card's name, then descriptions;
+            // the sort is stable, so each keeps the settings' own order.
+            let mut ranked: Vec<(u8, Row)> = all
+                .into_iter()
+                .filter_map(|r| Some((search_rank(&r, &query)?, r)))
+                .collect();
+            ranked.sort_by_key(|(rank, _)| *rank);
+            ranked.into_iter().map(|(_, r)| r).collect()
+        } else {
+            all.into_iter()
+                .filter(|r| r.section == self.section)
+                .collect()
+        };
 
         let nav = Section::ALL.into_iter().map(|section| {
             // The selected section has the highlight instead.
@@ -3021,7 +3076,7 @@ impl Render for SettingsWindow {
                     .size(px(14.))
                     .text_color(c.secondary),
             )
-            .child(if searching {
+            .child(if searching || self.search_open {
                 div()
                     .flex()
                     .items_center()
@@ -3072,7 +3127,7 @@ impl Render for SettingsWindow {
         let mut groups: Vec<(String, Vec<Row>)> = Vec::new();
         for r in shown {
             let name = if searching {
-                format!("{} · {}", r.section.title(), r.group)
+                format!("{} › {}", r.section.title(), r.group)
             } else {
                 r.group.to_owned()
             };
@@ -3642,7 +3697,11 @@ impl SettingsWindow {
             .flex()
             .flex_col()
             .gap(px(2.))
-            .child(div().text_color(c.text).child(r.title.clone()));
+            .child(
+                div()
+                    .text_color(c.text)
+                    .child(highlighted(&r.title, &self.query, c.match_bg)),
+            );
         if let Some(d) = &r.description {
             label = label.child(
                 div()
@@ -4207,6 +4266,27 @@ impl SettingsWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_ranks_titles_first() {
+        let r = |title: &'static str, group, description| {
+            row(
+                Section::ALL[0],
+                group,
+                title,
+                description,
+                Control::Info("".into()),
+            )
+        };
+        assert_eq!(search_rank(&r("Font Size", "Text", None), "font"), Some(0));
+        assert_eq!(search_rank(&r("Bold Font", "Text", None), "font"), Some(1));
+        assert_eq!(search_rank(&r("Size", "Font", None), "font"), Some(2));
+        assert_eq!(
+            search_rank(&r("Size", "Text", Some("The font's size")), "font"),
+            Some(3)
+        );
+        assert_eq!(search_rank(&r("Size", "Text", None), "font"), None);
+    }
 
     #[test]
     fn notifications_choice_writes_both_switches() {
