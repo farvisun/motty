@@ -27,6 +27,7 @@ pub mod input;
 mod kitty_keys;
 pub mod links;
 mod modify_other_keys;
+pub mod perf;
 mod pty_loop;
 mod pty_reader;
 pub mod repaint;
@@ -110,6 +111,8 @@ impl std::fmt::Debug for SessionEvent {
 pub struct EventProxy {
     tx: async_channel::Sender<SessionEvent>,
     wakeup_pending: Arc<AtomicBool>,
+    /// Output batches parsed so far (for `perf`'s input timing).
+    outputs: Arc<std::sync::atomic::AtomicU64>,
     pty_tx: Arc<std::sync::OnceLock<LoopSender>>,
     /// The session's VT options, which replies follow.
     vt: Arc<std::sync::Mutex<vt::VtOptions>>,
@@ -129,6 +132,9 @@ impl EventListener for EventProxy {
     fn send_event(&self, event: Event) {
         let ev = match event {
             Event::Wakeup => {
+                if perf::enabled() {
+                    self.outputs.fetch_add(1, Ordering::AcqRel);
+                }
                 if self.wakeup_pending.swap(true, Ordering::AcqRel) {
                     return;
                 }
@@ -241,6 +247,10 @@ pub struct Session {
     pub term: Arc<FairMutex<Terminal>>,
     pty_tx: LoopSender,
     wakeup_pending: Arc<AtomicBool>,
+    outputs: Arc<std::sync::atomic::AtomicU64>,
+    /// When `perf` is on: the first input not yet answered, and the output
+    /// count then.
+    input_mark: std::sync::Mutex<Option<(std::time::Instant, u64)>>,
     size: GridSize,
     pid: u32,
     /// PTY master, kept for foreground-process queries. Owned by the event loop.
@@ -262,11 +272,13 @@ impl Session {
     ) -> anyhow::Result<(Self, async_channel::Receiver<SessionEvent>)> {
         let (tx, rx) = async_channel::unbounded();
         let wakeup_pending = Arc::new(AtomicBool::new(false));
+        let outputs = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let pty_tx_cell = Arc::new(std::sync::OnceLock::new());
         let vt = Arc::new(std::sync::Mutex::new(config.vt.clone()));
         let proxy = EventProxy {
             tx,
             wakeup_pending: wakeup_pending.clone(),
+            outputs: outputs.clone(),
             pty_tx: pty_tx_cell.clone(),
             vt: vt.clone(),
         };
@@ -335,6 +347,8 @@ impl Session {
                 term,
                 pty_tx,
                 wakeup_pending,
+                outputs,
+                input_mark: Default::default(),
                 size,
                 pid,
                 master_fd,
@@ -393,8 +407,30 @@ impl Session {
         let bytes = bytes.into();
         tracing::trace!(bytes = ?String::from_utf8_lossy(&bytes), "pty write");
         if !bytes.is_empty() {
+            if perf::enabled() {
+                let mut mark = self.input_mark.lock().unwrap_or_else(|e| e.into_inner());
+                mark.get_or_insert((
+                    std::time::Instant::now(),
+                    self.outputs.load(Ordering::Acquire),
+                ));
+            }
             self.pty_tx.send(Msg::Input(bytes));
         }
+    }
+
+    /// When `perf` is on: the time of the input the program has answered
+    /// since, once. The frame being drawn shows the answer.
+    pub fn take_answered_input(&self) -> Option<std::time::Instant> {
+        if !perf::enabled() {
+            return None;
+        }
+        let mut mark = self.input_mark.lock().unwrap_or_else(|e| e.into_inner());
+        let (at, outputs) = (*mark)?;
+        if self.outputs.load(Ordering::Acquire) > outputs {
+            *mark = None;
+            return Some(at);
+        }
+        None
     }
 
     pub fn size(&self) -> GridSize {

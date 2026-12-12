@@ -57,6 +57,7 @@ use motty_theme::Config;
 use crate::workspace::{Workspace, mode_for};
 
 fn main() {
+    motty_term::perf::launched();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("MOTTY_LOG")
@@ -87,7 +88,9 @@ fn main() {
         }
     });
     app.run(|cx: &mut App| {
+        motty_term::perf::mark("run");
         fonts::load(cx);
+        motty_term::perf::mark("fonts");
         ipc::start(cx);
         dock_click::install(cx);
         notifications::install(cx);
@@ -147,6 +150,7 @@ fn main() {
         }
         menus::set(cx);
         updater::start(cx);
+        motty_term::perf::mark("setup");
         let restored = recovery::to_restore(config.restore_session);
         let windows = restored.map(|s| s.windows).unwrap_or_default();
         let mut opened = false;
@@ -160,6 +164,7 @@ fn main() {
             eprintln!("motty: {e:#}");
             cx.quit();
         }
+        motty_term::perf::mark("window");
         if workspace::first_run()
             && let Some(window) = cx.windows().first().and_then(|w| w.downcast::<Workspace>())
         {

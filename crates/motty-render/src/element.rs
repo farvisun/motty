@@ -381,6 +381,7 @@ impl gpui::Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Prepaint {
+        let started = motty_term::perf::enabled().then(std::time::Instant::now);
         let style = self.style.clone();
         let metrics = measure(&style, window);
         let pad = style.padding;
@@ -513,6 +514,9 @@ impl gpui::Element for TerminalElement {
             prepaint.cursor = None;
             prepaint.cursor_text = None;
         }
+        if let Some(started) = started {
+            motty_term::perf::prepaint(started.elapsed());
+        }
         prepaint
     }
 
@@ -526,6 +530,7 @@ impl gpui::Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let started = motty_term::perf::enabled().then(std::time::Instant::now);
         let mask = prepaint.clip.map_or(bounds, |clip| clip.intersect(&bounds));
         window.with_content_mask(Some(gpui::ContentMask { bounds: mask }), |window| {
             images::paint(&prepaint.images, Layer::BelowBackground, window, cx);
@@ -574,6 +579,9 @@ impl gpui::Element for TerminalElement {
         });
         if let Some(hook) = self.on_paint.take() {
             hook(bounds, window, cx);
+        }
+        if let Some(started) = started {
+            motty_term::perf::paint(started.elapsed());
         }
     }
 }

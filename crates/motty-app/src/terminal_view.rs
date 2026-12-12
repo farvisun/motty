@@ -999,6 +999,7 @@ impl Render for TerminalView {
         let entity = cx.entity().downgrade();
         let input_entity = cx.entity();
         let focus = self.focus_handle.clone();
+        let answered = self.session.take_answered_input();
         if focused {
             self.update_suggestion();
         }
@@ -1027,6 +1028,9 @@ impl Render for TerminalView {
         .visual_map(self.visual_map.clone())
         .on_paint(move |bounds, window, cx| {
             window.handle_input(&focus, ElementInputHandler::new(bounds, input_entity), cx);
+            if let Some(at) = answered {
+                motty_term::perf::input_shown(at);
+            }
         });
         let screen = div()
             .id("terminal-screen")
