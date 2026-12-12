@@ -30,6 +30,7 @@ mod quick_terminal;
 mod quick_look;
 mod recipes;
 mod recovery;
+mod resolve_path;
 mod secure_input;
 mod settings;
 mod share;

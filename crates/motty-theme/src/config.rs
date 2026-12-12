@@ -429,6 +429,9 @@ pub struct Autocomplete {
     pub skip_secrets: bool,
     /// `autocomplete-history-ignore`: globs for commands never remembered.
     pub history_ignore: Vec<String>,
+    /// `autocomplete-tab-resolve-path`: Tab turns typos and Finglish in a
+    /// path that matches nothing into the real path.
+    pub resolve_path: bool,
 }
 
 impl Default for Autocomplete {
@@ -439,6 +442,7 @@ impl Default for Autocomplete {
             learn: true,
             skip_secrets: false,
             history_ignore: Vec::new(),
+            resolve_path: false,
         }
     }
 }
@@ -1472,6 +1476,9 @@ impl Config {
                 }
                 "autocomplete-skip-secrets" => {
                     out.autocomplete.skip_secrets = value.as_bool().unwrap_or(false)
+                }
+                "autocomplete-tab-resolve-path" => {
+                    out.autocomplete.resolve_path = value.as_bool().unwrap_or(false)
                 }
                 // A list, a comma-separated string, or the key repeated.
                 "autocomplete-history-ignore" => {

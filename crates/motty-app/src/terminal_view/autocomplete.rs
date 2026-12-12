@@ -138,6 +138,52 @@ impl TerminalView {
         false
     }
 
+    /// Tab to Resolve Paths: Tab writes the real path for a mistyped or
+    /// Finglish one when there's no suggestion to accept, and Esc or ⌘Z
+    /// right after puts back what was typed. True when the key was used.
+    pub(super) fn resolve_key(&mut self, ks: &Keystroke, cx: &mut Context<Self>) -> bool {
+        let m = &ks.modifiers;
+        let plain = !(m.platform || m.control || m.alt || m.shift || m.function);
+        if let Some(r) = self.resolved.take() {
+            let undo = (ks.key == "escape" && plain)
+                || (ks.key == "z" && m.platform && !(m.control || m.alt || m.shift));
+            let shown = self
+                .session
+                .prompt_input()
+                .is_some_and(|line| line.ends_with(&r.path));
+            if undo && shown {
+                let erase = "\x7f".repeat(r.path.chars().count());
+                self.write_input(&format!("{erase}{}", r.typed), cx);
+                return true;
+            }
+        }
+        if ks.key != "tab"
+            || !plain
+            || !self.autocomplete.resolve_path
+            || self.vi.is_some()
+            || self.hints.is_some()
+            || self.read_only
+        {
+            return false;
+        }
+        // A suggestion to accept comes first.
+        self.update_suggestion();
+        if self.suggestion.is_some() {
+            return false;
+        }
+        let (Some(line), Some(cwd)) = (self.session.prompt_input(), self.cwd.clone()) else {
+            return false;
+        };
+        let home = dirs::home_dir();
+        let Some(r) = crate::resolve_path::resolve(&line, &cwd, home.as_deref()) else {
+            return false;
+        };
+        let erase = "\x7f".repeat(r.typed.chars().count());
+        self.write_input(&format!("{erase}{}", r.path), cx);
+        self.resolved = Some(r);
+        true
+    }
+
     /// Remembers the command that just finished, run in `cwd`.
     pub(super) fn record_command(&self, cwd: Option<std::path::PathBuf>, exit: Option<i32>) {
         let input = {

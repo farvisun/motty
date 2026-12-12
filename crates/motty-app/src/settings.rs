@@ -1887,6 +1887,17 @@ impl SettingsWindow {
         rows.push(row(
             Controls,
             "Autocomplete",
+            "Tab to Resolve Paths",
+            Some("Tab turns a mistyped or Finglish path (cd proje → پروژه/) into the real one; Esc or ⌘Z undoes it"),
+            Control::Toggle {
+                key: "autocomplete-tab-resolve-path",
+                on: a.resolve_path,
+                invert: false,
+            },
+        ));
+        rows.push(row(
+            Controls,
+            "Autocomplete",
             "Skip Secrets",
             Some("Never remember commands that look like they carry a password or token"),
             Control::Toggle {

@@ -372,6 +372,7 @@ pub const KEYS: &[KeySpec] = &[
     key("autocomplete-shortcut", Kind::Enum { values: &["tab", "tab+right-arrow", "right-arrow", "ctrl+space", "disable"], also: &[], bools: false }, "tab", "Controls › Autocomplete", "The key that accepts a suggestion."),
     bool("autocomplete-inline-suggestion", "true", "Controls › Autocomplete", "Show the rest of a command you ran before, dimmed after the cursor."),
     bool("autocomplete-on-device-learning", "true", "Controls › Autocomplete", "Remember the commands you run (kept on this Mac)."),
+    bool("autocomplete-tab-resolve-path", "false", "Controls › Autocomplete", "When nothing in the folder starts with the path typed, Tab reads it as a typo or as Finglish and writes the real path; Esc or ⌘Z puts back what was typed."),
     bool("autocomplete-skip-secrets", "false", "Controls › Autocomplete", "Never remember a command that looks like it carries a password, token or key."),
     key("autocomplete-history-ignore", Kind::Str, "", "Controls › Autocomplete", "Glob for commands never remembered (ssh *, export *TOKEN*). One line each.").list(List::Repeated),
     // Notifications, sounds & badges

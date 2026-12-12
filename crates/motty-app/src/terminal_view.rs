@@ -173,6 +173,9 @@ pub struct TerminalView {
     autocomplete: motty_theme::Autocomplete,
     /// The inline suggestion at the prompt, if any.
     suggestion: Option<autocomplete::Suggestion>,
+    /// The path Tab to Resolve Paths last wrote, while Esc or ⌘Z can still
+    /// put back what was typed.
+    resolved: Option<crate::resolve_path::Resolution>,
     /// The prompt line whose suggestion Esc hid.
     dismissed: Option<String>,
     /// The Composer's draft, open or not.
@@ -271,6 +274,7 @@ impl TerminalView {
             read_only: false,
             autocomplete: Default::default(),
             suggestion: None,
+            resolved: None,
             dismissed: None,
             composer: None,
             queue: Default::default(),
@@ -614,7 +618,7 @@ impl TerminalView {
             self.vi_key(event, window, cx);
             return;
         }
-        if self.suggestion_key(&event.keystroke, cx) {
+        if self.resolve_key(&event.keystroke, cx) || self.suggestion_key(&event.keystroke, cx) {
             self.reset_blink();
             cx.stop_propagation();
             return;
