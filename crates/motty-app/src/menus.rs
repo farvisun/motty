@@ -163,6 +163,34 @@ pub fn git(cx: &App) -> Option<(String, Option<String>)> {
     Some((branch, git.web.clone()))
 }
 
+/// How long a port lookup stands while the panes' processes stay the same.
+/// Each one runs `lsof` twice, which costs more than the rest of a refresh.
+const PORTS_TTL: Duration = Duration::from_secs(15);
+
+type Ports = (Vec<(u16, i32)>, Vec<(u16, String)>);
+
+/// The panes' listening ports (port, pid) and the user's other ones,
+/// looked up again when the processes change or after [`PORTS_TTL`].
+fn listening(pids: &[i32]) -> Ports {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Vec<i32>, Ports)>> =
+        std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, seen, ports)) = last.as_ref()
+        && seen == pids
+        && at.elapsed() < PORTS_TTL
+    {
+        return ports.clone();
+    }
+    let found = if pids.is_empty() {
+        Vec::new()
+    } else {
+        crate::workspace::listening_ports(pids)
+    };
+    let ports = (found, crate::workspace::other_listening_ports(pids));
+    *last = Some((std::time::Instant::now(), pids.to_vec(), ports.clone()));
+    ports
+}
+
 fn look_up(s: &Snapshot) -> Live {
     let git = s.cwd.as_deref().and_then(git_info);
     let pids: Vec<i32> = s
@@ -170,9 +198,9 @@ fn look_up(s: &Snapshot) -> Live {
         .iter()
         .flat_map(|(_, procs)| procs.iter().map(|(pid, _)| *pid))
         .collect();
+    let (found, other) = listening(&pids);
     let mut ports = Vec::new();
     if !pids.is_empty() {
-        let found = crate::workspace::listening_ports(&pids);
         for (title, procs) in &s.tabs {
             let mut list: Vec<(u16, String)> = found
                 .iter()
@@ -189,7 +217,6 @@ fn look_up(s: &Snapshot) -> Live {
         }
     }
     // Servers started elsewhere, or left running detached.
-    let other = crate::workspace::other_listening_ports(&pids);
     if !other.is_empty() {
         ports.push(("Other".to_owned(), other));
     }
