@@ -24,6 +24,9 @@ jobs:
         with:
           targets: x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
+      # Precompiled shaders need Xcode's Metal toolchain (a separate download
+      # since Xcode 26; already there on older images).
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: scripts/package-dmg.sh
       # The in-app updater checks Motty.dmg against this (and GitHub's asset digest).
       - run: cd dist && shasum -a 256 Motty.dmg Motty-*-universal.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt

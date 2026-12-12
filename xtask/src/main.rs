@@ -7,7 +7,8 @@
 //!   renders both with that theme (Otty's config is restored afterwards).
 //!   `--backdrop RRGGBB` puts a solid window behind both and captures their
 //!   screen rect, so materials blur a known color.
-//! - `bundle [--release]`: builds `target/<profile>/Motty.app`.
+//! - `bundle [--release]`: builds `target/<profile>/Motty.app`. Release bundles
+//!   precompile the Metal shaders when Xcode's Metal toolchain is installed.
 //! - `diff A.png B.png [OUT.png]`: pixel diff with per-region stats.
 //! - `crop IMG.png X Y W H OUT.png`: crops a region given in points.
 //! - `scan IMG.png x|y POS`: color transitions along a column (x=POS) or row (y=POS), in points.
@@ -450,6 +451,16 @@ fn bundle(release: bool) -> Result<PathBuf> {
         .current_dir(root());
     if release {
         build.arg("--release");
+        // Precompiled shaders spare every launch compiling them (0.3–0.7 s
+        // when macOS's shader cache is cold, as after an update).
+        if metal_toolchain() {
+            build.arg("--no-default-features");
+        } else {
+            eprintln!(
+                "warning: no Metal toolchain, so this build compiles its shaders at launch \
+                 (install it with `xcodebuild -downloadComponent MetalToolchain`)"
+            );
+        }
     }
     run(&mut build)?;
     let profile = root().join(if release {
@@ -485,6 +496,16 @@ fn bundle(release: bool) -> Result<PathBuf> {
         .args(["--force", "--sign", "-"])
         .arg(&app))?;
     Ok(app)
+}
+
+/// Whether `xcrun metal` works, which precompiling gpui's shaders needs.
+fn metal_toolchain() -> bool {
+    Command::new("xcrun")
+        .args(["metal", "--version"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 /// Builds `out` from the 1024px icon (every size macOS asks for, via an

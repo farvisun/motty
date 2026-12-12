@@ -11,10 +11,17 @@ case "$(uname -m)" in
   *) echo "unsupported host: $(uname -m)" >&2; exit 1 ;;
 esac
 
+# Released builds ship precompiled Metal shaders; compiling them at launch
+# costs 0.3-0.7 s whenever macOS's shader cache is cold.
+if ! xcrun metal --version >/dev/null 2>&1; then
+  echo "the Metal toolchain is missing: xcodebuild -downloadComponent MetalToolchain" >&2
+  exit 1
+fi
+
 # The bundle (icon, Info.plist, AppleScript dictionary) for the host arch,
 # then the other arch's binaries merged into it.
 cargo xtask bundle --release
-cargo build --release --target "$other" -p motty-app -p motty-cli
+cargo build --release --no-default-features --target "$other" -p motty-app -p motty-cli
 
 app=target/release/Motty.app
 lipo -create target/release/motty-app "target/$other/release/motty-app" \
