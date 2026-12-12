@@ -14,6 +14,11 @@
 //! - `scan IMG.png x|y POS`: color transitions along a column (x=POS) or row (y=POS), in points.
 //! - `probe IMG.png X Y`: prints the color at a point (in points, @2x aware).
 //! - `metrics IMG.png [LEFT_PT]`: text grid metrics measured from ink rows.
+//! - `perf [--motty PATH] [--only motty|otty] [--runs N] [--growth-mins M] [--label TEXT]`:
+//!   startup, memory and CPU of Motty and Otty in the same scenarios; writes
+//!   `docs/perf/<date>-<label>.md`.
+
+mod perf;
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -33,6 +38,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("parity") => parity(&args[1..]),
+        Some("perf") => perf::perf(&args[1..]),
         Some("bundle") => {
             bundle(args.iter().any(|a| a == "--release")).map(|app| println!("{}", app.display()))
         }
