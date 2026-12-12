@@ -715,7 +715,7 @@ impl SettingsWindow {
             .map(|(n, m, _)| (n, m))
             .collect();
         themes.sort_by_key(|(n, _)| n.to_lowercase());
-        let all_fonts = cx.text_system().all_font_names();
+        let all_fonts = crate::fonts::families(cx);
         let mut fonts: Vec<String> = all_fonts
             .iter()
             .filter(|n| looks_monospace(n))
@@ -737,7 +737,7 @@ impl SettingsWindow {
             search_open: false,
             config: crate::load_config(),
             themes,
-            all_fonts,
+            all_fonts: all_fonts.to_vec(),
             fonts,
             shells,
             scroll: ScrollHandle::new(),

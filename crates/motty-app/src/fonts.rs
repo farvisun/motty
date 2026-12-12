@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use gpui::App;
 use motty_theme::{Config, Theme};
@@ -27,18 +27,41 @@ pub const BUNDLED_FILES: [(&str, &[u8], u16, bool); 4] = [
 /// The user font files registered so far.
 static LOADED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
+/// The installed families, listed once: CoreText takes tens of ms to list
+/// them, and every new terminal asks. Registering fonts clears it.
+static FAMILIES: Mutex<Option<Arc<[String]>>> = Mutex::new(None);
+
+/// Every font family the app can use, installed or registered.
+pub fn families(cx: &App) -> Arc<[String]> {
+    FAMILIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(|| cx.text_system().all_font_names().into())
+        .clone()
+}
+
+/// Lists the families again on next use: fonts were registered, or may
+/// have been installed since.
+fn forget_families() {
+    *FAMILIES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// Registers bundled fonts plus any files in `~/.config/{motty,otty}/fonts`.
 pub fn load(cx: &mut App) {
     let fonts = BUNDLED.iter().map(|b| Cow::Borrowed(*b)).collect();
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         tracing::warn!("failed to register fonts: {e:#}");
     }
+    forget_families();
     load_user(cx);
 }
 
 /// Registers font files added to the fonts folders since the last call
 /// (`motty font import`, or a file dropped in), on config reload.
 pub fn load_user(cx: &mut App) {
+    // Called on config reload too, which is also when a newly installed
+    // family is looked for.
+    forget_families();
     let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
     let mut fonts: Vec<Cow<'static, [u8]>> = Vec::new();
     for dir in [
@@ -72,7 +95,7 @@ pub fn load_user(cx: &mut App) {
 /// First installed family among the config's `font-family` and the theme's
 /// `font-mono` list; Menlo is always present on macOS.
 pub fn terminal_family(config: &Config, theme: &Theme, cx: &App) -> String {
-    terminal_family_in(config, theme, &cx.text_system().all_font_names())
+    terminal_family_in(config, theme, &families(cx))
 }
 
 /// [`terminal_family`] among `available`, for callers that listed the
@@ -90,7 +113,7 @@ pub fn terminal_family_in(config: &Config, theme: &Theme, available: &[String]) 
 /// First available family in a CSS-style `font-ui` list. The CSS
 /// system-font keywords all mean the platform UI font.
 pub fn ui_family(list: &[String], cx: &App) -> String {
-    let available = cx.text_system().all_font_names();
+    let available = families(cx);
     for name in list {
         match name.as_str() {
             "-apple-system" | "BlinkMacSystemFont" | "system-ui" | "SF Pro" | "SF Pro Text"
