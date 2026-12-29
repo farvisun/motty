@@ -259,6 +259,8 @@ pub const KEYS: &[KeySpec] = &[
     key("font-family-bold", Kind::Str, "", "", "Family for bold cells; empty reuses font-family (see text-bold)."),
     key("font-family-italic", Kind::Str, "", "", "Family for italic cells; empty reuses font-family (see text-italic)."),
     key("font-family-bold-italic", Kind::Str, "", "", "Family for bold italic cells; empty reuses font-family-bold, then font-family."),
+    key("font-family-rtl", Kind::Str, "", "", "Family for right-to-left text (Persian, Arabic, Hebrew) when bidi is on; empty draws it with font-family and the system fallbacks."),
+    key("font-rtl-scale", Kind::Float { min: 0.5, max: 2. }, "1", "", "Size of right-to-left text relative to font-size, to match font-family-rtl to the terminal font."),
     key("font-ligatures", Kind::Enum { values: &["off", "calt", "dlig"], also: &[], bools: true }, "dlig", "Appearance › Text", "Ligature level: off, calt (standard and contextual) or dlig (discretionary too).").alias(&["ligatures"]),
     bool("font-ligatures-alphabet", "false", "Advanced › Text Rendering", "Ligatures inside runs of letters, digits and CJK too; off keeps them to symbol runs."),
     key("font-blending", Kind::Enum { values: &["srgb-over", "macos-like", "linear", "perceptual"], also: &[], bools: false }, "srgb-over", "Appearance › Text", "Glyph edge compositing. GPUI blends in gamma space, so srgb-over, macos-like and linear draw alike; perceptual thickens dark text on light backgrounds.").alias(&["font-smooth", "font-antialiased"]),

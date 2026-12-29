@@ -78,6 +78,10 @@ pub struct CellMetrics {
     /// Shift from GPUI's centered baseline to ours: the baseline sits one
     /// descent above the cell bottom, rounded down the screen to a device pixel.
     pub text_dy: Pixels,
+    /// The terminal font's ascent and descent (positive), which `text_dy`
+    /// was measured against.
+    pub ascent: Pixels,
+    pub descent: Pixels,
 }
 
 /// The grid that fits a pane of `size` (padding included).
@@ -124,6 +128,8 @@ pub fn measure(style: &TerminalStyle, window: &mut Window) -> CellMetrics {
         cell_width,
         line_height,
         text_dy: baseline - centered_baseline,
+        ascent,
+        descent,
     }
 }
 
@@ -1081,11 +1087,14 @@ fn rtl_segment(
     }
     let text_end = text.len();
     text.push(bidi::PDF);
-    let run = text_run(style, rs, text.len());
-    let mut line =
-        window
-            .text_system()
-            .shape_line(SharedString::from(text), style.font_size, &[run], None);
+    let mut run = text_run(style, rs, text.len());
+    run.font = style.rtl_face(rs.bold, rs.italic).clone();
+    let mut line = window.text_system().shape_line(
+        SharedString::from(text),
+        style.rtl_font_size(),
+        &[run],
+        None,
+    );
     let shaped: Vec<(usize, f32)> = line
         .runs
         .iter()
@@ -1127,8 +1136,10 @@ fn rtl_segment(
     let layout = LineLayout {
         font_size: line.font_size,
         width: metrics.cell_width * cells.len() as f32,
-        ascent: line.ascent,
-        descent: line.descent,
+        // The terminal font's, so the run shares the row's baseline
+        // whatever font-family-rtl and font-rtl-scale are.
+        ascent: metrics.ascent,
+        descent: metrics.descent,
         runs,
         len: line.len,
     };

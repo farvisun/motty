@@ -33,6 +33,9 @@ pub struct TerminalStyle {
     /// The same faces with ligatures off, for letters and digits when
     /// ligatures only form in symbol runs; `None` when that changes nothing.
     pub plain_faces: Option<[Font; 4]>,
+    /// `font-family-rtl` in the four faces, for right-to-left runs; `None`
+    /// draws them with `faces`.
+    pub rtl_faces: Option<[Font; 4]>,
     pub font_size: Pixels,
     /// `adjust-cell-height` (config, else the theme's); `None` keeps the
     /// font's natural line height.
@@ -117,6 +120,7 @@ impl TerminalStyle {
         let mut style = Self {
             faces: faces(&font, &TextPrefs::default()),
             plain_faces: None,
+            rtl_faces: None,
             font,
             font_size: px(font_size.unwrap_or(theme.token.font_size)),
             cell_height: (token != 0.).then_some(CellHeight::Percent(token * 100.)),
@@ -155,7 +159,27 @@ impl TerminalStyle {
             plain.features = no_ligatures();
             faces(&plain, &text)
         });
+        self.rtl_faces = text.family_rtl.as_ref().map(|family| {
+            let mut rtl = self.font.clone();
+            rtl.family = family.clone().into();
+            // Every face in the right-to-left family, whatever bold and
+            // italic families the terminal font uses.
+            faces(&rtl, &TextPrefs::default())
+        });
         self.text = text;
+    }
+
+    /// The face for a right-to-left run with these flags.
+    pub fn rtl_face(&self, bold: bool, italic: bool) -> &Font {
+        match &self.rtl_faces {
+            Some(faces) => &faces[bold as usize | (italic as usize) << 1],
+            None => self.face(bold, italic, false),
+        }
+    }
+
+    /// The size right-to-left runs are shaped at (`font-rtl-scale`).
+    pub fn rtl_font_size(&self) -> Pixels {
+        self.font_size * self.text.rtl_scale
     }
 
     /// The face for a cell's bold and italic flags.

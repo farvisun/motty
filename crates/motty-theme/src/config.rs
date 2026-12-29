@@ -1069,6 +1069,10 @@ impl Config {
                 "font-family-bold-italic" => {
                     out.text.family_bold_italic = str_of(value).filter(|f| !f.is_empty())
                 }
+                "font-family-rtl" => out.text.family_rtl = str_of(value).filter(|f| !f.is_empty()),
+                "font-rtl-scale" => {
+                    out.text.rtl_scale = num_of(value).map_or(1., |n| n.clamp(0.5, 2.))
+                }
                 "text-bold" | "font-bold" => match FaceMode::parse(value) {
                     Some(mode) => out.text.bold = mode,
                     None => unknown.push(format!("config.toml {key}: unknown value {value}")),
@@ -2473,6 +2477,18 @@ mod tests {
             rest = &after[j + 1..];
         }
         keys
+    }
+
+    #[test]
+    fn rtl_font_keys() {
+        let d = Config::parse("");
+        assert_eq!((d.text.family_rtl.as_deref(), d.text.rtl_scale), (None, 1.));
+        let c = Config::parse("font-family-rtl = \"AzarMehr\"\nfont-rtl-scale = 1.15\n");
+        assert_eq!(c.text.family_rtl.as_deref(), Some("AzarMehr"));
+        assert_eq!(c.text.rtl_scale, 1.15);
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+        let c = Config::parse("font-family-rtl = \"\"\nfont-rtl-scale = 9\n");
+        assert_eq!((c.text.family_rtl, c.text.rtl_scale), (None, 2.));
     }
 
     #[test]

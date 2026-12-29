@@ -132,6 +132,12 @@ pub struct TextPrefs {
     pub family_bold: Option<String>,
     pub family_italic: Option<String>,
     pub family_bold_italic: Option<String>,
+    /// `font-family-rtl`: family for right-to-left runs (Persian, Arabic,
+    /// Hebrew); `None` draws them with the terminal font and its fallbacks.
+    pub family_rtl: Option<String>,
+    /// `font-rtl-scale`: size of right-to-left runs relative to the
+    /// terminal font.
+    pub rtl_scale: f32,
     pub blending: FontBlending,
     /// `font-thicken`: darken stems whatever the blending.
     pub thicken: bool,
@@ -159,6 +165,8 @@ impl Default for TextPrefs {
             family_bold: None,
             family_italic: None,
             family_bold_italic: None,
+            family_rtl: None,
+            rtl_scale: 1.,
             blending: FontBlending::SrgbOver,
             thicken: false,
             widen_ambiguous: Vec::new(),
