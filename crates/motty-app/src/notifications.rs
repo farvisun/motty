@@ -1,5 +1,5 @@
-//! Desktop notifications (OSC 9 / OSC 777) through the user notification
-//! center. A notification about a pane carries its id; clicking it goes to
+//! Desktop notifications (OSC 9 / OSC 777) through macOS's notification
+//! center, or the desktop's service on Linux. A notification about a pane carries its id; clicking it goes to
 //! that pane, its tab and window.
 
 use std::sync::OnceLock;
@@ -14,14 +14,8 @@ const ID_PREFIX: &str = "motty-";
 /// the main thread.
 static CLICKS: OnceLock<async_channel::Sender<u64>> = OnceLock::new();
 
-/// Notifications to show, from wherever they're raised to the main thread.
-#[cfg(not(target_os = "macos"))]
-static POSTS: OnceLock<async_channel::Sender<gpui::SystemNotification>> = OnceLock::new();
-
 /// Starts handling clicks on notifications: each goes to its pane.
 pub fn install(cx: &mut App) {
-    #[cfg(not(target_os = "macos"))]
-    install_posts(cx);
     let (tx, rx) = async_channel::unbounded::<u64>();
     if CLICKS.set(tx).is_err() {
         return;
@@ -29,24 +23,6 @@ pub fn install(cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok(pane) = rx.recv().await {
             cx.update(|cx| crate::ipc::reveal_pane_by_id(pane, cx));
-        }
-    })
-    .detach();
-}
-
-/// Shows what [`notify`] posts, through GPUI (the desktop's notification
-/// service on Linux).
-#[cfg(not(target_os = "macos"))]
-fn install_posts(cx: &mut App) {
-    let (tx, rx) = async_channel::unbounded();
-    if POSTS.set(tx).is_err() {
-        return;
-    }
-    cx.set_app_identity(crate::APP_ID, "Motty");
-    cx.on_system_notification_response(|response, _| clicked(&response.tag));
-    cx.spawn(async move |cx| {
-        while let Ok(notification) = rx.recv().await {
-            cx.update(|cx| cx.show_system_notification(notification));
         }
     })
     .detach();
@@ -195,15 +171,132 @@ mod mac {
     );
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn notify(title: &str, body: &str, pane: Option<u64>) {
-    if let Some(tx) = POSTS.get() {
-        let _ = tx.try_send(gpui::SystemNotification {
-            tag: identifier(pane).into(),
-            title: title.to_owned().into(),
-            body: body.to_owned().into(),
-            actions: Vec::new(),
+#[cfg(target_os = "linux")]
+pub use linux::notify;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn notify(_title: &str, _body: &str, _pane: Option<u64>) {}
+
+/// The desktop's notification service. Not GPUI's, which drops the token a
+/// click comes with (see [`crate::activation`]).
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+
+    use zbus::blocking::{Connection, Proxy};
+    use zbus::zvariant::Value;
+
+    const SERVICE: &str = "org.freedesktop.Notifications";
+    const PATH: &str = "/org/freedesktop/Notifications";
+
+    /// The identifiers of the notifications still there, by the service's id.
+    static SHOWN: LazyLock<Mutex<HashMap<u32, String>>> = LazyLock::new(Mutex::default);
+
+    struct Post {
+        identifier: String,
+        title: String,
+        body: String,
+    }
+
+    static POSTS: LazyLock<async_channel::Sender<Post>> = LazyLock::new(|| {
+        let (tx, rx) = async_channel::unbounded();
+        std::thread::spawn(move || {
+            if let Err(e) = show(&rx) {
+                tracing::warn!("no notifications: {e}");
+            }
         });
+        tx
+    });
+
+    pub fn notify(title: &str, body: &str, pane: Option<u64>) {
+        let _ = POSTS.try_send(Post {
+            identifier: super::identifier(pane),
+            title: title.to_owned(),
+            body: body.to_owned(),
+        });
+    }
+
+    fn show(posts: &async_channel::Receiver<Post>) -> zbus::Result<()> {
+        let connection = Connection::session()?;
+        let service = Proxy::new(&connection, SERVICE, PATH, SERVICE)?;
+        let markup = service
+            .call::<_, _, Vec<String>>("GetCapabilities", &())
+            .is_ok_and(|can| can.iter().any(|c| c == "body-markup"));
+        let signals = service.receive_all_signals()?;
+        std::thread::spawn(move || {
+            for signal in signals {
+                heard(&signal);
+            }
+        });
+        while let Ok(post) = posts.recv_blocking() {
+            let body = if markup {
+                escape(&post.body)
+            } else {
+                post.body
+            };
+            let hints = HashMap::from([("desktop-entry", Value::from(crate::APP_ID))]);
+            let shown = service.call::<_, _, u32>(
+                "Notify",
+                &(
+                    "Motty",
+                    0u32,
+                    crate::APP_ID,
+                    post.title,
+                    body,
+                    vec!["default", "Show"],
+                    hints,
+                    -1i32,
+                ),
+            );
+            match shown {
+                Ok(id) => {
+                    if let Ok(mut shown) = SHOWN.lock() {
+                        shown.insert(id, post.identifier);
+                    }
+                }
+                Err(e) => tracing::warn!("couldn't show a notification: {e}"),
+            }
+        }
+        Ok(())
+    }
+
+    fn heard(signal: &zbus::Message) {
+        let header = signal.header();
+        let body = signal.body();
+        let Ok(mut shown) = SHOWN.lock() else {
+            return;
+        };
+        match header.member().map(|m| m.as_str()) {
+            // Comes just before the click it's for. Other programs'
+            // notifications are heard of too.
+            Some("ActivationToken") => {
+                if let Ok((id, token)) = body.deserialize::<(u32, String)>()
+                    && shown.contains_key(&id)
+                {
+                    crate::activation::allow(token);
+                }
+            }
+            Some("ActionInvoked") => {
+                if let Ok((id, _action)) = body.deserialize::<(u32, String)>()
+                    && let Some(identifier) = shown.remove(&id)
+                {
+                    super::clicked(&identifier);
+                }
+            }
+            Some("NotificationClosed") => {
+                if let Ok((id, _why)) = body.deserialize::<(u32, u32)>() {
+                    shown.remove(&id);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn escape(text: &str) -> String {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
     }
 }
 
@@ -222,5 +315,11 @@ mod tests {
     #[test]
     fn identifiers_are_unique() {
         assert_ne!(identifier(Some(1)), identifier(Some(1)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn text_is_not_markup() {
+        assert_eq!(linux::escape("a <b> && c"), "a &lt;b&gt; &amp;&amp; c");
     }
 }

@@ -1,4 +1,5 @@
 mod actions;
+mod activation;
 mod agents;
 mod applescript;
 // Macs show these pages in a web view.

@@ -171,6 +171,8 @@ fn open_target(ctx: &Ctx, target: String, o: Open) -> anyhow::Result<ExitCode> {
         pane: PaneRef::id(o.pane.or_else(own_pane)),
         target,
         place,
+        // The shell it runs in is already in front.
+        activation_token: None,
     };
     let created: Option<Created> = client.call(method::OPEN, &params)?;
     if let Some(created) = created {

@@ -3466,6 +3466,9 @@ dependencies = [
  "two-face",
  "unicode-segmentation",
  "unicode-width",
+ "wayland-client",
+ "wayland-protocols",
+ "zbus",
 ]
 
 [[package]]

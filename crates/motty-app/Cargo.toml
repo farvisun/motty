@@ -55,6 +55,13 @@ block2 = "0.6"
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "objc2-core-foundation", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWebpagePreferences", "WKNavigation", "WKNavigationAction", "WKUIDelegate", "WKWindowFeatures", "WKFindConfiguration", "WKFindResult", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
 objc2-quick-look-ui = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "QLPreviewView", "QLPreviewItem"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Notifications, and the token their click brings a window to the front with.
+# All of these are GPUI's own dependencies too.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
 [dev-dependencies]
 # Reads the AppleScript dictionary in a test.
 roxmltree = "0.21"

@@ -193,7 +193,13 @@ fn dispatch(request: Request, reply: Reply, cx: &mut App) {
             cx.defer(crate::quick_terminal::toggle);
             Ok(Value::Null)
         }
-        method::OPEN => parse(request.params).and_then(|p| open(p, cx)),
+        method::OPEN => parse(request.params).and_then(|p: OpenParams| {
+            #[cfg(target_os = "linux")]
+            if let Some(token) = p.activation_token.clone() {
+                crate::activation::allow(token);
+            }
+            open(p, cx)
+        }),
         method::CONFIG_RELOAD => {
             crate::workspace::reload_all(cx);
             Ok(Value::Null)
@@ -331,7 +337,7 @@ pub fn focus_pane(
 ) -> anyhow::Result<Value> {
     handle.update(cx, |workspace, window, cx| {
         workspace.reveal_pane(view, window, cx);
-        window.activate_window();
+        crate::activation::activate(window);
         if let Some(line) = line {
             view.update(cx, |v, cx| v.flash_row(line, cx));
         }
@@ -351,7 +357,7 @@ pub fn focus_tab(
 }
 
 pub fn focus_window(handle: WindowHandle<Workspace>, cx: &mut App) -> anyhow::Result<Value> {
-    handle.update(cx, |_, window, _| window.activate_window())?;
+    handle.update(cx, |_, window, _| crate::activation::activate(window))?;
     Ok(Value::Null)
 }
 
@@ -699,7 +705,7 @@ fn open(p: OpenParams, cx: &mut App) -> anyhow::Result<Value> {
         .is_some_and(|x| x == crate::recipes::EXTENSION || x == crate::recipes::OTTY_EXTENSION)
     {
         handle.update(cx, |workspace, window, cx| {
-            window.activate_window();
+            crate::activation::activate(window);
             workspace.open_recipe_path(&path, window, cx);
         })?;
         return Ok(Value::Null);
@@ -707,7 +713,7 @@ fn open(p: OpenParams, cx: &mut App) -> anyhow::Result<Value> {
     // Theme files are offered for import, with a preview.
     if path.extension().is_some_and(|x| x == "ottytheme") {
         handle.update(cx, |workspace, window, cx| {
-            window.activate_window();
+            crate::activation::activate(window);
             workspace.preview_import(&path, None, window, cx);
         })?;
         return Ok(Value::Null);
@@ -715,7 +721,7 @@ fn open(p: OpenParams, cx: &mut App) -> anyhow::Result<Value> {
     // Files always get an editor tab, wherever they were asked for.
     handle.update(cx, |workspace, window, cx| {
         workspace.open_editor(Some(path), window, cx);
-        window.activate_window();
+        crate::activation::activate(window);
     })?;
     Ok(Value::Null)
 }
@@ -816,7 +822,7 @@ fn new_window(p: NewWindowParams, cx: &mut App) -> anyhow::Result<Value> {
         if title.is_some() {
             workspace.set_name(title, cx);
         }
-        window.activate_window();
+        crate::activation::activate(window);
         (workspace.id(), workspace.focused_pane())
     })?;
     if let Some(view) = &view {
@@ -900,7 +906,7 @@ fn move_tab(p: MoveTabParams, cx: &mut App) -> anyhow::Result<Value> {
     })??;
     to.update(cx, |workspace, window, cx| {
         workspace.put_tab(moved, index, window, cx);
-        window.activate_window();
+        crate::activation::activate(window);
     })?;
     Ok(Value::Null)
 }
@@ -1122,7 +1128,7 @@ fn recipe_apply(p: RecipeApplyParams, cx: &mut App) -> anyhow::Result<Value> {
     }
     let handle = front(cx)?;
     let id = handle.update(cx, |workspace, window, cx| {
-        window.activate_window();
+        crate::activation::activate(window);
         workspace.apply_recipe_from_cli(&p.recipe, dest, cwd, window, cx)
     })??;
     Ok(json!({ "id": id }))

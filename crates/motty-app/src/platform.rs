@@ -191,6 +191,7 @@ pub fn hand_over(urls: &[String]) -> bool {
         };
         return client.call::<_, Value>(method::NEW_WINDOW, &params).is_ok();
     }
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
     for url in urls {
         let target = match url.strip_prefix("file://") {
             Some(path) => crate::percent_decode(path),
@@ -200,6 +201,7 @@ pub fn hand_over(urls: &[String]) -> bool {
             pane: PaneRef::default(),
             target,
             place: Place::Tab,
+            activation_token: token.clone(),
         };
         if let Err(e) = client.call::<_, Value>(method::OPEN, &params) {
             tracing::warn!("couldn't open {url}: {e:#}");

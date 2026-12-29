@@ -80,7 +80,8 @@ pub fn open(url: &str, cx: &mut App) {
         }) => run(command, new_window, cx),
         Some(link) => navigate(link, cx),
         None => {
-            front_workspace(cx).map(|w| w.update(cx, |_, window, _| window.activate_window()));
+            front_workspace(cx)
+                .map(|w| w.update(cx, |_, window, _| crate::activation::activate(window)));
         }
     }
 }
@@ -125,7 +126,7 @@ fn navigate(link: Link, cx: &mut App) {
     if done.is_err()
         && let Some(w) = front_workspace(cx)
     {
-        let _ = w.update(cx, |_, window, _| window.activate_window());
+        let _ = w.update(cx, |_, window, _| crate::activation::activate(window));
     }
 }
 
@@ -144,7 +145,7 @@ fn run(command: String, new_window: bool, cx: &mut App) {
         match front_workspace(cx) {
             Some(w) => w
                 .update(cx, |ws, window, cx| {
-                    window.activate_window();
+                    crate::activation::activate(window);
                     ws.open_tab_with(None, None, window, cx).map(Some)
                 })
                 .map_err(|e| e.to_string())

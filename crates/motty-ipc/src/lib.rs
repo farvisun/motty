@@ -584,6 +584,9 @@ pub struct OpenParams {
     pub target: String,
     #[serde(default)]
     pub place: Place,
+    /// What Wayland wants before the window may come to the front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activation_token: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
