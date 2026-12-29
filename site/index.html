@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Motty — the terminal that works with your agents</title>
-  <meta name="description" content="Motty is a fast, GPU-accelerated macOS terminal written in Rust. Tabs, splits, session recovery, and an MCP server so Claude Code, Codex and other coding agents can read and drive your panes.">
+  <meta name="description" content="Motty is a fast, GPU-accelerated terminal for macOS and Linux, written in Rust. Tabs, splits, session recovery, and an MCP server so Claude Code, Codex and other coding agents can read and drive your panes.">
   <meta name="theme-color" content="#0b0b0c">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://farvisun.github.io/motty/">
@@ -13,7 +13,7 @@
 
   <meta property="og:type" content="website">
   <meta property="og:title" content="Motty — the terminal that works with your agents">
-  <meta property="og:description" content="A fast, GPU-accelerated macOS terminal in Rust, with first-class support for coding agents.">
+  <meta property="og:description" content="A fast, GPU-accelerated terminal for macOS and Linux in Rust, with first-class support for coding agents.">
   <meta property="og:url" content="https://farvisun.github.io/motty/">
   <meta property="og:image" content="https://farvisun.github.io/motty/assets/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
@@ -26,9 +26,9 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Motty",
-    "operatingSystem": "macOS 13 or later",
+    "operatingSystem": "macOS 13 or later, Ubuntu 22.04 or later",
     "applicationCategory": "DeveloperApplication",
-    "description": "A fast, GPU-accelerated terminal for macOS, built in Rust, with first-class support for coding agents.",
+    "description": "A fast, GPU-accelerated terminal for macOS and Linux, built in Rust, with first-class support for coding agents.",
     "url": "https://farvisun.github.io/motty/",
     "downloadUrl": "https://github.com/farvisun/motty/releases/latest",
     "license": "https://github.com/farvisun/motty/blob/main/LICENSE",
@@ -64,9 +64,9 @@
     <!-- Hero -->
     <section class="hero" id="top">
       <div class="container">
-        <p class="meta-tag">Open source · macOS · Rust</p>
+        <p class="meta-tag">Open source · macOS and Linux · Rust</p>
         <h1>The terminal that works with your agents.</h1>
-        <p class="lede">A fast, GPU-accelerated terminal for macOS. Tabs, splits and sessions that come back the way you left them, and a built-in MCP server so Claude Code, Codex and other agents can read and drive your panes.</p>
+        <p class="lede">A fast, GPU-accelerated terminal for macOS and Linux. Tabs, splits and sessions that come back the way you left them, and a built-in MCP server so Claude Code, Codex and other agents can read and drive your panes.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/farvisun/motty/releases/latest/download/Motty.dmg">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.97-3.46-1.07-1.57-2.74-1.78-3.33-1.8-1.42-.14-2.77.83-3.49.83-.72 0-1.83-.81-3-.79-1.55.02-2.97.9-3.77 2.28-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.66 1.37-.58.67-1.09 1.75-.96 2.79 1.02.08 2.05-.52 2.68-1.27z"/></svg>
@@ -74,7 +74,7 @@
           </a>
           <a class="btn btn-secondary" href="https://github.com/farvisun/motty" rel="noopener">View on GitHub</a>
         </div>
-        <p class="fine">Free · Apache-2.0 · macOS 13+ · Apple silicon &amp; Intel</p>
+        <p class="fine">Free · Apache-2.0 · macOS 13+ on Apple silicon &amp; Intel · <a href="#install">Linux beta</a></p>
       </div>
       <div class="container container-wide">
         <figure class="frame hero-shot">
@@ -223,10 +223,10 @@
         <header class="section-head">
           <p class="label">Under the hood</p>
           <h2 id="hood-title">Rust from the PTY to the pixel.</h2>
-          <p class="section-sub">Drawn by GPUI on Metal, with a patched <code>alacritty_terminal</code> for the VT state.</p>
+          <p class="section-sub">Drawn by GPUI on Metal and Vulkan, with a patched <code>alacritty_terminal</code> for the VT state.</p>
         </header>
         <dl class="specs">
-          <div><dt>Renderer</dt><dd>GPUI · Metal</dd></div>
+          <div><dt>Renderer</dt><dd>GPUI · Metal, Vulkan</dd></div>
           <div><dt>Terminal core</dt><dd>alacritty_terminal</dd></div>
           <div><dt>Protocols</dt><dd>Kitty keys, graphics &amp; clipboard, Sixel, OSC 8/9/52/133/777</dd></div>
           <div><dt>Scripting</dt><dd>motty CLI · MCP · AppleScript</dd></div>
@@ -240,12 +240,12 @@
         <header class="section-head">
           <p class="label">Install</p>
           <h2 id="install-title">Get Motty.</h2>
-          <p class="section-sub">One universal build for Apple silicon and Intel Macs running macOS 13 or later.</p>
+          <p class="section-sub">One universal build for Apple silicon and Intel Macs running macOS 13 or later, and a beta for Ubuntu 22.04 or later.</p>
         </header>
         <div class="install">
           <div class="install-row">
             <div class="install-info">
-              <h3>Download</h3>
+              <h3>macOS</h3>
               <p>Open <strong>Motty.dmg</strong> and drag Motty to Applications.</p>
             </div>
             <div class="install-action">
@@ -266,6 +266,19 @@
                 <div class="code-head"><span>Terminal</span><button type="button" class="copy" data-copy="#brew" aria-label="Copy Homebrew command">Copy</button></div>
 <pre id="brew" tabindex="0"><code>brew install --cask farvisun/tap/motty</code></pre>
               </div>
+            </div>
+          </div>
+          <div class="install-row">
+            <div class="install-info">
+              <h3>Linux <span class="fine">beta</span></h3>
+              <p>Ubuntu 22.04 or later on x86_64, Wayland or X11.</p>
+            </div>
+            <div class="install-action">
+              <div class="actions">
+                <a class="btn btn-primary" href="https://github.com/farvisun/motty/releases/latest/download/motty_amd64.deb">Download .deb</a>
+                <a class="btn btn-secondary" href="https://github.com/farvisun/motty/releases/latest/download/Motty-x86_64.AppImage">Download AppImage</a>
+              </div>
+              <p class="note">Install the package with <code>sudo apt install ./motty_amd64.deb</code>. The AppImage only needs to be made executable, and updates itself.</p>
             </div>
           </div>
           <div class="install-row">
