@@ -13,7 +13,25 @@ env:
   SPARKLE_VERSION: "2.10.1"
 
 jobs:
+  linux:
+    # The oldest Ubuntu to support: what's built here runs on newer ones.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-x11-dev libxcb1-dev squashfs-tools
+      - run: scripts/package-linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Motty-linux
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
   dmg:
+    needs: linux
     runs-on: macos-15
     outputs:
       version: ${{ steps.cask.outputs.version }}
@@ -28,18 +46,24 @@ jobs:
       # since Xcode 26; already there on older images).
       - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: scripts/package-dmg.sh
-      # The in-app updater checks Motty.dmg against this (and GitHub's asset digest).
-      - run: cd dist && shasum -a 256 Motty.dmg Motty-*-universal.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt
-      # Ed25519 over Motty.dmg with Sparkle's sign_update; the updater refuses an
-      # update without a valid Motty.dmg.sig.
-      - name: Sign Motty.dmg
+      - uses: actions/download-artifact@v8
+        with:
+          name: Motty-linux
+          path: dist
+      # The in-app updater checks its download against this (and GitHub's asset digest).
+      - run: cd dist && shasum -a 256 *.dmg *.AppImage *.deb > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # Ed25519 with Sparkle's sign_update; the updater refuses an update
+      # without a valid .sig beside it.
+      - name: Sign the updates
         if: startsWith(github.ref, 'refs/tags/')
         env:
           MOTTY_ED_PRIVATE_KEY: ${{ secrets.MOTTY_ED_PRIVATE_KEY }}
         run: |
           curl -sL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz" | tar -xJ -C "$RUNNER_TEMP" ./bin/sign_update
-          echo "$MOTTY_ED_PRIVATE_KEY" | "$RUNNER_TEMP/bin/sign_update" --ed-key-file - -p dist/Motty.dmg > dist/Motty.dmg.sig
-          test -s dist/Motty.dmg.sig
+          for file in Motty.dmg Motty-x86_64.AppImage; do
+            echo "$MOTTY_ED_PRIVATE_KEY" | "$RUNNER_TEMP/bin/sign_update" --ed-key-file - -p "dist/$file" > "dist/$file.sig"
+            test -s "dist/$file.sig"
+          done
       - name: Values for the Homebrew cask
         id: cask
         run: |
@@ -57,7 +81,9 @@ jobs:
 
           ### Install
 
-          Download **Motty.dmg**, open it and drag Motty to Applications. The build is not notarized yet: the first time, right-click Motty and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/Motty.app`.
+          **macOS:** download **Motty.dmg**, open it and drag Motty to Applications. The build is not notarized yet: the first time, right-click Motty and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/Motty.app`.
+
+          **Linux (beta), Ubuntu 22.04 or newer on x86_64:** download **motty_amd64.deb** and run `sudo apt install ./motty_amd64.deb`. Or download **Motty-x86_64.AppImage**, make it executable and run it; it updates itself.
           EOF
       - uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
@@ -68,6 +94,9 @@ jobs:
             dist/Motty-*-universal.dmg
             dist/SHA256SUMS.txt
             dist/Motty.dmg.sig
+            dist/*.AppImage
+            dist/Motty-x86_64.AppImage.sig
+            dist/*.deb
       - uses: actions/upload-artifact@v7
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
