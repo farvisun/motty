@@ -4,7 +4,7 @@
 # 22.04: the binaries need at least the glibc they were linked with.
 #
 # Needs: a Rust toolchain, clang or gcc, pkg-config, libxkbcommon-x11-dev,
-# libxcb1-dev, binutils, squashfs-tools, curl, dpkg-dev.
+# libxcb1-dev, libfontconfig-dev, binutils, squashfs-tools, curl, dpkg-dev.
 #
 # MOTTY_BIN_DIR=<dir> packages the motty and motty-app already there.
 set -euo pipefail

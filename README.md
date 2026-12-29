@@ -79,7 +79,7 @@ cargo xtask bundle --release              # app bundle: target/release/Motty.app
 ```
 
 On Ubuntu, building needs `sudo apt install build-essential pkg-config libxkbcommon-x11-dev
-libxcb1-dev`; `scripts/package-linux.sh` makes the `.deb` and the AppImage.
+libxcb1-dev libfontconfig-dev`; `scripts/package-linux.sh` makes the `.deb` and the AppImage.
 
 Development builds compile Metal shaders at launch (`runtime-shaders` feature), so Xcode's
 Metal toolchain isn't required. For release packaging, install it with

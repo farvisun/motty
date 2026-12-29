@@ -7,7 +7,7 @@ Thanks for helping out. Bug reports, ideas and pull requests are all welcome in
 
 You need a recent stable Rust toolchain (edition 2024) and either a Mac with the Xcode command
 line tools (`xcode-select --install`), or Ubuntu 22.04 or newer with
-`sudo apt install build-essential pkg-config libxkbcommon-x11-dev libxcb1-dev`.
+`sudo apt install build-essential pkg-config libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev`.
 
 ```sh
 git clone https://github.com/farvisun/motty.git
