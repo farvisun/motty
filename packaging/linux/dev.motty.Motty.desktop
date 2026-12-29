@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Motty
+GenericName=Terminal
+Comment=A fast, native terminal that works alongside your coding agents
+Exec=motty-app %U
+TryExec=motty-app
+Icon=dev.motty.Motty
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;cmd;agent;
+MimeType=x-scheme-handler/motty;application/x-motty-recipe;application/x-ottytheme;
+StartupNotify=true
+StartupWMClass=dev.motty.Motty
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=motty-app

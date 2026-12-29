@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-motty-recipe">
+    <comment>Motty recipe</comment>
+    <glob pattern="*.mottyrecipe"/>
+  </mime-type>
+  <mime-type type="application/x-ottytheme">
+    <comment>Terminal theme</comment>
+    <glob pattern="*.ottytheme"/>
+  </mime-type>
+</mime-info>

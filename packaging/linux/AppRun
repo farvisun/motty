@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts Motty, or its `motty` command when the AppImage is run under that
+# name (Settings > Shell > Install CLI links it so).
+here=$(dirname "$(readlink -f "$0")")
+name=${ARGV0:-}
+# Shells started in Motty shouldn't inherit these; zsh gives ARGV0 a meaning.
+unset ARGV0 OWD
+case "${name##*/}" in
+  motty) exec "$here/usr/bin/motty" "$@" ;;
+esac
+exec "$here/usr/bin/motty-app" "$@"
