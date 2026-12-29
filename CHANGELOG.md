@@ -4,6 +4,12 @@ All notable changes to Motty are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Features
+
+- **Linux (beta):** Motty runs on Ubuntu 22.04 and newer (x86_64, Wayland and X11), as a `.deb` and as an AppImage that updates itself. Shortcuts are Ctrl+Shift as in Ubuntu's terminal, and Motty draws its own menus and window buttons. Web pages and previews open in the browser
+- **cli:** `motty quick-terminal` shows and hides the Quick Terminal
+- **text:** a font family and size of their own for right-to-left text (`font-family-rtl`, `font-rtl-scale`)
+
 ## [0.5.0] - 2026-12-12
 
 ### Features

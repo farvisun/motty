@@ -5,7 +5,7 @@
 <h1 align="center">Motty</h1>
 
 <p align="center">
-  A fast, GPU-accelerated terminal for macOS (Linux and Windows planned), built in Rust on
+  A fast, GPU-accelerated terminal for macOS and Linux (beta), built in Rust on
   <a href="https://gpui.rs">GPUI</a> and <a href="https://crates.io/crates/alacritty_terminal"><code>alacritty_terminal</code></a>,
   with first-class support for coding agents.
 </p>
@@ -27,6 +27,8 @@
 
 ## Install
 
+### macOS
+
 With [Homebrew](https://brew.sh): `brew install --cask farvisun/tap/motty` (also links the `motty`
 command). Or download **Motty.dmg** from the [latest release](https://github.com/farvisun/motty/releases/latest),
 open it and drag Motty to Applications. It's one universal build for Apple silicon and Intel Macs
@@ -41,6 +43,32 @@ From 0.3.0 Motty updates itself: once a day (`check-for-updates`, Settings › G
 downloads Motty.dmg, checks its SHA-256 and its Ed25519 signature (0.3.1 and later), replaces the
 app and reopens it.
 
+### Linux (beta)
+
+For Ubuntu 22.04 or newer on x86_64, on Wayland or X11. From the
+[latest release](https://github.com/farvisun/motty/releases/latest), either:
+
+- **motty_amd64.deb**: `sudo apt install ./motty_amd64.deb`. It includes the `motty` command. Motty
+  tells you when there's a new version; install its `.deb` over this one.
+- **Motty-x86_64.AppImage**: `chmod +x Motty-x86_64.AppImage`, then run it. It updates itself, and
+  links the `motty` command into `~/.local/bin`.
+
+What differs from the Mac:
+
+- Shortcuts are Ctrl+Shift instead of ⌘, as in Ubuntu's own terminal: Ctrl+Shift+T opens a tab,
+  Ctrl+Shift+C and V copy and paste, Alt+1…9 picks a tab. Settings › Key Bindings lists and changes
+  them. The rest of this page names the Mac's.
+- The ☰ button holds the menus.
+- Web pages, Markdown and HTML previews and agents' History open in your browser, and PDFs in their
+  own app.
+- `motty quick-terminal` shows and hides the Quick Terminal. Give it a key in Ubuntu's Settings ›
+  Keyboard › Custom Shortcuts. On Wayland it opens as an ordinary window.
+- Middle-click pastes what you last selected.
+- Not there: AppleScript, Share, Secure Keyboard Entry, Pin Window, Insert › Screenshot and
+  see-through theme materials. Programs in the terminal can only copy plain text.
+- Known problem: on X11 without a graphics driver (some virtual machines) the window stays black.
+  Use the Wayland session, or start Motty with `VK_ICD_FILENAMES=/none`.
+
 ## Build and run
 
 ```sh
@@ -49,6 +77,9 @@ cargo run -p motty-app -- -e htop         # run a command instead
 cargo build --release -p motty-app        # optimized build: target/release/motty-app
 cargo xtask bundle --release              # app bundle: target/release/Motty.app
 ```
+
+On Ubuntu, building needs `sudo apt install build-essential pkg-config libxkbcommon-x11-dev
+libxcb1-dev`; `scripts/package-linux.sh` makes the `.deb` and the AppImage.
 
 Development builds compile Metal shaders at launch (`runtime-shaders` feature), so Xcode's
 Metal toolchain isn't required. For release packaging, install it with

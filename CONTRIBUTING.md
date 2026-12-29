@@ -5,8 +5,9 @@ Thanks for helping out. Bug reports, ideas and pull requests are all welcome in
 
 ## Setup
 
-You need a Mac with a recent stable Rust toolchain (edition 2024) and the Xcode command line
-tools (`xcode-select --install`).
+You need a recent stable Rust toolchain (edition 2024) and either a Mac with the Xcode command
+line tools (`xcode-select --install`), or Ubuntu 22.04 or newer with
+`sudo apt install build-essential pkg-config libxkbcommon-x11-dev libxcb1-dev`.
 
 ```sh
 git clone https://github.com/farvisun/motty.git
@@ -18,6 +19,9 @@ cargo xtask bundle --release        # target/release/Motty.app
 Development builds compile Metal shaders at launch, so the Metal toolchain isn't required. The
 crate layout is described in the [README](README.md#layout).
 
+What macOS does for Motty and Linux doesn't (menus, questions, the window's buttons) Motty draws
+itself. `MOTTY_DRAWN_UI=1 cargo run -p motty-app` shows that look, with the Ctrl shortcuts, on a Mac.
+
 ## Before you open a pull request
 
 Run the same checks CI runs:
@@ -27,6 +31,9 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
+
+CI runs them on macOS and Ubuntu; on Linux leave out `xtask` (`--exclude xtask`), whose tools are
+for the Mac.
 
 For changes to rendering, `cargo xtask parity` compares Motty's output against Otty when it is
 installed (see the README).
