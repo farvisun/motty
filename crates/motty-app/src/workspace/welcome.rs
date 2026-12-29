@@ -52,7 +52,7 @@ const STEPS: [Step; 5] = [
 pub(super) struct Welcome {
     focus: FocusHandle,
     step: usize,
-    /// Where focus goes back to, and whose key bindings the shortcuts list.
+    /// Whose key bindings the shortcuts list.
     target: Option<Entity<TerminalView>>,
     icon: Arc<Image>,
     themes: Vec<ThemeChoice>,
@@ -283,10 +283,11 @@ impl Workspace {
     }
 
     fn close_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(welcome) = self.welcome.take() {
+        if self.welcome.take().is_some() {
             mark_done();
-            if let Some(target) = welcome.target {
-                window.focus(&target.focus_handle(cx), cx);
+            // The pane in front now: tabs and splits can open behind the guide.
+            if let Some(focus) = self.active_focus(cx) {
+                window.focus(&focus, cx);
             }
         }
         cx.notify();
