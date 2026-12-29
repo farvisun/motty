@@ -201,6 +201,31 @@ impl Theme {
     pub fn border_color(&self, b: &Border) -> Rgba {
         b.color.unwrap_or(self.panel.border)
     }
+
+    /// The theme where there are no materials: solid colors, near what
+    /// macOS shows through them, in place of see-through ones.
+    pub fn without_materials(mut self) -> Self {
+        let backdrop = match self.meta.mode {
+            Mode::Dark => Rgba::rgb(0x1e1e1e),
+            Mode::Light => Rgba::rgb(0xf5f5f5),
+        };
+        let window = &mut self.window;
+        if window.material != Material::None {
+            window.background = window.background.over(backdrop);
+            window.material = Material::None;
+        }
+        let under = window.background.over(backdrop);
+        for panel in [&mut self.sidebar, &mut self.details_panel] {
+            if panel.material != Material::None {
+                panel.background = panel.background.over(under);
+                panel.material = Material::None;
+            }
+        }
+        // These two lie on the window as they are.
+        self.titlebar.material = None;
+        self.tab_bar.material = None;
+        self
+    }
 }
 
 /// Black (light mode) or white (dark mode) text at the given alpha, like
@@ -844,6 +869,22 @@ background = "#000000"
 palette = ["#000000","#ff0000","#00ff00","#ffff00","#0000ff","#ff00ff","#00ffff","#ffffff",
            "#000000","#ff0000","#00ff00","#ffff00","#0000ff","#ff00ff","#00ffff","#ffffff"]
 "##;
+
+    #[test]
+    fn solid_without_materials() {
+        let mut t = parse(MINIMAL).unwrap().theme;
+        let sidebar = t.sidebar.background;
+        t.window.material = Material::VibrancyThin;
+        t.window.background = Rgba::rgb(0).with_alpha(0.);
+        t.details_panel.material = Material::VibrancyThin;
+        t.details_panel.background = Rgba::rgb(0xffffff).with_alpha(0.5);
+        let t = t.without_materials();
+        assert_eq!(t.window.material, Material::None);
+        assert_eq!(t.window.background, Rgba::rgb(0x1e1e1e));
+        assert_eq!(t.details_panel.background.a, 1.);
+        assert!(t.details_panel.background.r > 0.5);
+        assert_eq!(t.sidebar.background, sidebar);
+    }
 
     #[test]
     fn minimal_theme_derives_everything() {
