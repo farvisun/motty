@@ -26,6 +26,8 @@ pub use alacritty_terminal::vte::ansi::cursor_icon::CursorIcon;
 pub mod input;
 mod kitty_keys;
 pub mod links;
+#[cfg(target_os = "linux")]
+pub mod linux;
 mod modify_other_keys;
 pub mod perf;
 mod pty_loop;
@@ -37,6 +39,8 @@ pub mod snapshot;
 pub mod system;
 pub mod vt;
 
+#[cfg(target_os = "linux")]
+use linux::{children, process_cwd, process_name, process_start};
 use pty_loop::{LoopSender, Msg, PtyLoop};
 
 pub use alacritty_terminal;
@@ -691,7 +695,21 @@ impl Session {
         Some(name.to_string_lossy().into_owned())
     }
 
-    #[cfg(not(target_os = "macos"))]
+    /// The PTY's device, e.g. `/dev/pts/3`.
+    #[cfg(target_os = "linux")]
+    pub fn tty(&self) -> Option<String> {
+        let mut name = [0 as libc::c_char; 128];
+        // SAFETY: ptsname_r writes a NUL-terminated name of at most the
+        // given length into the buffer.
+        if unsafe { libc::ptsname_r(self.master_fd, name.as_mut_ptr(), name.len()) } != 0 {
+            return None;
+        }
+        // SAFETY: ptsname_r NUL-terminated it.
+        let name = unsafe { std::ffi::CStr::from_ptr(name.as_ptr()) };
+        Some(name.to_string_lossy().into_owned())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     pub fn tty(&self) -> Option<String> {
         None
     }
@@ -793,12 +811,12 @@ fn children(pid: i32) -> Vec<i32> {
     pids
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn process_start(_pid: i32) -> Option<std::time::SystemTime> {
     None
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn children(_pid: i32) -> Vec<i32> {
     Vec::new()
 }
@@ -812,17 +830,22 @@ fn first_child(pid: i32) -> Option<i32> {
     (n > 0 && buf[0] > 0).then_some(buf[0])
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+fn first_child(pid: i32) -> Option<i32> {
+    children(pid).first().copied()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn first_child(_pid: i32) -> Option<i32> {
     None
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn process_name(_pid: i32) -> Option<String> {
     None
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn process_cwd(_pid: i32) -> Option<PathBuf> {
     None
 }

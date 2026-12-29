@@ -107,13 +107,38 @@ pub fn process_args(pid: i32) -> Option<Vec<String>> {
     parse_procargs(&buf)
 }
 
-#[cfg(not(target_os = "macos"))]
+/// The memory this process uses, in bytes: what Activity Monitor calls its
+/// memory on macOS.
+#[cfg(target_os = "macos")]
+pub fn memory_footprint() -> Option<u64> {
+    let mut rusage: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };
+    // SAFETY: the buffer is the struct the flavor fills.
+    let ok = unsafe {
+        libc::proc_pid_rusage(
+            std::process::id() as i32,
+            libc::RUSAGE_INFO_V2,
+            (&raw mut rusage).cast(),
+        )
+    } == 0;
+    ok.then_some(rusage.ri_phys_footprint)
+}
+
+#[cfg(target_os = "linux")]
+pub use crate::linux::{memory_footprint, process_args};
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn memory_footprint() -> Option<u64> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn process_args(_pid: i32) -> Option<Vec<String>> {
     None
 }
 
 /// `argc`, the executable path, NUL padding, then `argc` NUL-terminated
 /// arguments.
+#[cfg(any(target_os = "macos", test))]
 fn parse_procargs(buf: &[u8]) -> Option<Vec<String>> {
     let argc = i32::from_ne_bytes(buf.get(..4)?.try_into().ok()?) as usize;
     let rest = &buf[4..];
