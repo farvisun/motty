@@ -4,11 +4,17 @@ All notable changes to Motty are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Features
 
 - **Linux (beta):** Motty runs on Ubuntu 22.04 and newer (x86_64, Wayland and X11), as a `.deb` and as an AppImage that updates itself. Shortcuts are Ctrl+Shift as in Ubuntu's terminal, and Motty draws its own menus and window buttons. Web pages and previews open in the browser
 - **cli:** `motty quick-terminal` shows and hides the Quick Terminal
 - **text:** a font family and size of their own for right-to-left text (`font-family-rtl`, `font-rtl-scale`)
+
+### Bug Fixes
+
+- **app:** the keyboard keeps working when a tab or split was opened behind the welcome guide
 
 ## [0.5.0] - 2026-12-12
 
@@ -289,7 +295,7 @@ First public release.
 - **render:** paint inline images below and above text ([e3dd5cc](https://github.com/farvisun/motty/commit/e3dd5cc))
 - **app:** hand the session's images to the terminal element ([d8d89d1](https://github.com/farvisun/motty/commit/d8d89d1))
 
-### Bug fixes
+### Bug Fixes
 
 - **theme:** parse config line by line and derive native titlebar colors ([dc90e83](https://github.com/farvisun/motty/commit/dc90e83))
 - **render:** match otty cell metrics and baseline ([60471b7](https://github.com/farvisun/motty/commit/60471b7))
@@ -334,7 +340,8 @@ First public release.
 - vendor alacritty_terminal with a pushed-lines counter ([6d68c3b](https://github.com/farvisun/motty/commit/6d68c3b))
 - **xtask:** bundle the AppleScript dictionary ([0919404](https://github.com/farvisun/motty/commit/0919404))
 
-[Unreleased]: https://github.com/farvisun/motty/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/farvisun/motty/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/farvisun/motty/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/farvisun/motty/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/farvisun/motty/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/farvisun/motty/compare/v0.3.2...v0.3.3
