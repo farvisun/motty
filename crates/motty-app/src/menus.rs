@@ -184,9 +184,9 @@ fn listening(pids: &[i32]) -> Ports {
     let found = if pids.is_empty() {
         Vec::new()
     } else {
-        crate::workspace::listening_ports(pids)
+        crate::ports::listening_ports(pids)
     };
-    let ports = (found, crate::workspace::other_listening_ports(pids));
+    let ports = (found, crate::ports::other_listening_ports(pids));
     *last = Some((std::time::Instant::now(), pids.to_vec(), ports.clone()));
     ports
 }

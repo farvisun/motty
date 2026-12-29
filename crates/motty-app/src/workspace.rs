@@ -53,9 +53,7 @@ mod theme_picker;
 mod welcome;
 
 pub(crate) use agents::Place;
-pub(crate) use details::{
-    apps_for, listening_ports, open_in, open_with_apps, other_listening_ports, web_url,
-};
+pub(crate) use details::{apps_for, open_in, open_with_apps, web_url};
 pub(crate) use palette::keycaps;
 pub(crate) use scripting::ScriptTab;
 pub(crate) use tabs::MovedTab;
@@ -458,19 +456,10 @@ pub fn memory_report(cx: &mut App) {
 
 fn show_memory_report(cx: &mut App) {
     use motty_term::alacritty_terminal::grid::Dimensions;
-    let mut rusage: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };
-    // SAFETY: the buffer is the struct the flavor fills.
-    let ok = unsafe {
-        libc::proc_pid_rusage(
-            std::process::id() as i32,
-            libc::RUSAGE_INFO_V2,
-            (&mut rusage as *mut libc::rusage_info_v2).cast(),
-        )
-    } == 0;
     let mb = |bytes: u64| format!("{:.0} MB", bytes as f64 / 1_048_576.);
     let mut lines = Vec::new();
-    if ok {
-        lines.push(format!("Motty is using {}.", mb(rusage.ri_phys_footprint)));
+    if let Some(bytes) = motty_term::system::memory_footprint() {
+        lines.push(format!("Motty is using {}.", mb(bytes)));
         lines.push(String::new());
     }
     let windows: Vec<_> = cx

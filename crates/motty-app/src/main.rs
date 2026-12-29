@@ -23,6 +23,7 @@ mod notifications;
 mod panes;
 mod pasteboard;
 mod pip;
+mod ports;
 mod preview;
 mod quick_terminal;
 // Opening another file in place (`open`) isn't used yet.
