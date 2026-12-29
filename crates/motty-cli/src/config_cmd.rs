@@ -329,11 +329,15 @@ fn edit(files: &Files, local: bool) -> anyhow::Result<()> {
                 .status()
                 .with_context(|| format!("couldn't run {editor}"))?
         }
-        None => std::process::Command::new("/usr/bin/open")
+        None if cfg!(target_os = "macos") => std::process::Command::new("/usr/bin/open")
             .arg("-t")
             .arg(&path)
             .status()
             .context("couldn't run open")?,
+        None => std::process::Command::new("xdg-open")
+            .arg(&path)
+            .status()
+            .context("couldn't run xdg-open (set EDITOR to use another editor)")?,
     };
     if !status.success() {
         bail!("the editor exited with {status}");

@@ -47,10 +47,23 @@ fn hex(c: motty_theme::Rgba) -> String {
 
 /// The system's appearance, for picking `theme` or `theme-dark`.
 fn system_mode() -> Mode {
-    let dark = std::process::Command::new("defaults")
-        .args(["read", "-g", "AppleInterfaceStyle"])
+    let (program, args) = if cfg!(target_os = "macos") {
+        ("defaults", ["read", "-g", "AppleInterfaceStyle"])
+    } else {
+        (
+            "gsettings",
+            ["get", "org.gnome.desktop.interface", "color-scheme"],
+        )
+    };
+    // `Dark`, or `'prefer-dark'`.
+    let dark = std::process::Command::new(program)
+        .args(args)
         .output()
-        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "Dark");
+        .is_ok_and(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .to_lowercase()
+                .contains("dark")
+        });
     if dark { Mode::Dark } else { Mode::Light }
 }
 

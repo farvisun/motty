@@ -66,6 +66,36 @@ fn is_url(target: &str) -> bool {
     target.contains("://") || target.starts_with("mailto:")
 }
 
+/// Starts the app, in the background.
+#[cfg(target_os = "macos")]
+fn start_motty() -> bool {
+    std::process::Command::new("/usr/bin/open")
+        .args(["-g", "-b", "dev.motty.Motty"])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Starts the app, which is installed beside this command. It gets a
+/// process group of its own, so ⌃C here doesn't reach it.
+#[cfg(not(target_os = "macos"))]
+fn start_motty() -> bool {
+    use std::os::unix::process::CommandExt as _;
+    use std::process::Stdio;
+    let app = std::env::current_exe()
+        .ok()
+        .map(|exe| exe.with_file_name("motty-app"))
+        .filter(|app| app.is_file());
+    app.is_some_and(|app| {
+        std::process::Command::new(app)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .is_ok()
+    })
+}
+
 /// A connection, starting Motty first when `launch` and it isn't running.
 /// Returns whether it was started.
 fn connect(ctx: &Ctx, launch: bool) -> anyhow::Result<(Client, bool)> {
@@ -73,10 +103,7 @@ fn connect(ctx: &Ctx, launch: bool) -> anyhow::Result<(Client, bool)> {
         Ok(client) => Ok((client, false)),
         Err(e) if !launch || ctx.socket.is_some() => Err(e),
         Err(e) => {
-            let started = std::process::Command::new("/usr/bin/open")
-                .args(["-g", "-b", "dev.motty.Motty"])
-                .status();
-            if !started.is_ok_and(|s| s.success()) {
+            if !start_motty() {
                 return Err(e);
             }
             let deadline = Instant::now() + Duration::from_secs(15);
