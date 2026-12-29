@@ -429,19 +429,22 @@ impl WebPane {
                     )
                     .child(div().flex_1().min_w_0().child(self.address.clone())),
             )
-            .when_some(self.url.clone(), |d, url| {
-                d.child(
-                    icon("web-share", "icons/share.svg", "Share", true)
-                        .ml(px(4.))
-                        .on_click(move |event, window, _| {
-                            crate::share::show(
-                                window,
-                                crate::share::Shared::Url(&url),
-                                event.position(),
-                            )
-                        }),
-                )
-            })
+            .when_some(
+                self.url.clone().filter(|_| crate::share::AVAILABLE),
+                |d, url| {
+                    d.child(
+                        icon("web-share", "icons/share.svg", "Share", true)
+                            .ml(px(4.))
+                            .on_click(move |event, window, _| {
+                                crate::share::show(
+                                    window,
+                                    crate::share::Shared::Url(&url),
+                                    event.position(),
+                                )
+                            }),
+                    )
+                },
+            )
             .into_any_element()
     }
 

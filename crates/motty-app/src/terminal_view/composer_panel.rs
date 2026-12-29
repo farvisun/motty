@@ -46,6 +46,7 @@ pub(super) fn open(
             appears_transparent: true,
             traffic_light_position: None,
         }),
+        window_decorations: crate::window_frame::decorations(),
         // A non-activating panel that can become key: typing goes to it
         // while another app stays active.
         kind: WindowKind::PopUp,
@@ -55,7 +56,7 @@ pub(super) fn open(
         app_owns_titlebar_drag: true,
         display_id: display.map(|d| d.id()),
         window_background: WindowBackgroundAppearance::Transparent,
-        app_id: Some("dev.motty.Motty".into()),
+        app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     };
     match cx.open_window(options, |window, cx| {

@@ -93,7 +93,7 @@ impl Workspace {
             // Double-clicking the empty strip zooms, as a titlebar does.
             .on_mouse_down(MouseButton::Left, |event, window, _| {
                 if event.click_count == 2 {
-                    window.titlebar_double_click();
+                    crate::window_frame::double_click(window);
                 }
             })
             .child(

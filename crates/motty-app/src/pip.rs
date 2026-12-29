@@ -64,10 +64,11 @@ fn open_now(source: Source, cx: &mut App) {
             appears_transparent: true,
             traffic_light_position: None,
         }),
+        window_decorations: crate::window_frame::decorations(),
         kind: WindowKind::Floating,
         focus: false,
         window_min_size: Some(size(px(200.), px(120.))),
-        app_id: Some("dev.motty.Motty".into()),
+        app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     };
     match cx.open_window(options, |window, cx| {

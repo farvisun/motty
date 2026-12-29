@@ -85,16 +85,30 @@ pub fn locate(command: &str) -> Option<std::path::PathBuf> {
     })
 }
 
-/// Keeps the Mac awake (`caffeinate -i`) while `on`; the hold ends with
-/// Motty, however it quits.
+/// Keeps the computer awake while `on` (`caffeinate -i`; `systemd-inhibit`
+/// on Linux); the hold ends with Motty, however it quits.
 pub fn keep_awake(on: bool) {
     use std::process::{Child, Command, Stdio};
     use std::sync::Mutex;
     static HOLD: Mutex<Option<Child>> = Mutex::new(None);
     let mut hold = HOLD.lock().unwrap_or_else(|e| e.into_inner());
     if on && hold.is_none() {
-        *hold = Command::new("/usr/bin/caffeinate")
-            .args(["-i", "-w", &std::process::id().to_string()])
+        let me = std::process::id().to_string();
+        let mut command = if cfg!(target_os = "macos") {
+            let mut c = Command::new("/usr/bin/caffeinate");
+            c.args(["-i", "-w", &me]);
+            c
+        } else {
+            let mut c = Command::new("systemd-inhibit");
+            c.args([
+                "--what=idle:sleep",
+                "--who=Motty",
+                "--why=An agent is working",
+            ]);
+            c.args(["tail", "--pid", &me, "-f", "/dev/null"]);
+            c
+        };
+        *hold = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

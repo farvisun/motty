@@ -106,11 +106,15 @@ pub fn float_panel(window: &Window) {
 /// Makes the window `height` points tall inside, its top edge staying put
 /// (AppKit's resize keeps the bottom). Done on the next turn of the run
 /// loop, as AppKit reports a resize back to GPUI while it happens.
-pub fn set_content_height(window: &Window, height: f32, cx: &gpui::App) {
+pub fn set_content_height(window: &mut Window, height: f32, cx: &gpui::App) {
     #[cfg(target_os = "macos")]
     mac::set_content_height(window, height, cx);
     #[cfg(not(target_os = "macos"))]
-    let _ = (window, height, cx);
+    {
+        let _ = cx;
+        let width = window.viewport_size().width;
+        window.resize(gpui::size(width, gpui::px(height)));
+    }
 }
 
 /// Takes the window off screen without closing it (the Quick Terminal

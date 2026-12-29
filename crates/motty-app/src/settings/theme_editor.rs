@@ -162,7 +162,7 @@ impl SettingsWindow {
         match (ks.key.as_str(), editor.editing.as_mut()) {
             ("escape", None) => self.theme_editor = None,
             ("escape", Some(_)) => editor.editing = None,
-            ("enter", None) if m.platform => {
+            ("enter", None) if crate::platform::cmd(m) => {
                 self.save_theme_edits(cx);
                 return true;
             }
@@ -192,7 +192,7 @@ impl SettingsWindow {
                     text.push_str(c);
                 }
             }
-            _ => return m.platform && ks.key == "w",
+            _ => return crate::platform::cmd(m) && ks.key == "w",
         }
         cx.notify();
         true
@@ -246,7 +246,7 @@ impl SettingsWindow {
                         .child(
                             div()
                                 .text_size(px(11.))
-                                .font_family("Menlo")
+                                .font_family(crate::platform::MONO)
                                 .text_color(if editing.is_some() {
                                     c.accent
                                 } else {

@@ -146,7 +146,9 @@ impl TerminalView {
         let plain = !(m.platform || m.control || m.alt || m.shift || m.function);
         if let Some(r) = self.resolved.take() {
             let undo = (ks.key == "escape" && plain)
-                || (ks.key == "z" && m.platform && !(m.control || m.alt || m.shift));
+                || (ks.key == "z"
+                    && crate::platform::cmd(m)
+                    && !(crate::platform::not_cmd(m) || m.alt || m.shift));
             let shown = self
                 .session
                 .prompt_input()

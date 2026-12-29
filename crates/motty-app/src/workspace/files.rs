@@ -13,6 +13,12 @@ use crate::panes::PaneItem;
 use crate::quick_look::{QuickLookEvent, QuickLookView};
 use crate::web_pane::{WebPane, WebPaneEvent};
 
+/// Whether `path` is a file (a PDF, an archive) that only another app can
+/// show.
+pub(super) fn opens_elsewhere(path: &std::path::Path) -> bool {
+    !crate::platform::web_views() && crate::file_kind::kind_of(path) == FileKind::QuickLook
+}
+
 impl Workspace {
     /// Opens `path` (or an empty Untitled file) in an editor tab; a file
     /// that's already open has its tab brought forward.
@@ -38,6 +44,7 @@ impl Workspace {
             return;
         }
         let item = match path {
+            Some(path) if opens_elsewhere(&path) => return cx.open_with_system(&path),
             Some(path) => self.make_file_pane(path, cx),
             None => self.make_editor(None, cx).into(),
         };
@@ -83,6 +90,12 @@ impl Workspace {
 
     /// A web pane in a new tab, at `url` or with its address field ready.
     pub fn open_web(&mut self, url: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if !crate::platform::web_views() {
+            if let Some(url) = url {
+                cx.open_url(&url);
+            }
+            return;
+        }
         let empty = url.is_none();
         let web = self.make_web(url, cx);
         self.tabs
@@ -121,7 +134,8 @@ impl Workspace {
         let style = terminal_style(&self.config, &self.theme, cx);
         let prefs = self.config.editor;
         let editor = cx.new(|cx| {
-            let previews = path.as_deref().is_some_and(crate::editor::previews);
+            let previews = crate::platform::web_views()
+                && path.as_deref().is_some_and(crate::editor::previews);
             let mut editor = FileEditor::new(path, style, cx);
             editor.set_prefs(prefs, cx);
             // Settings › Editor › Default to Preview / Read-Only.

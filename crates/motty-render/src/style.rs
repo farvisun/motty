@@ -75,7 +75,11 @@ impl TerminalStyle {
                     .find(|f| !f.starts_with('-') && *f != "monospace")
                     .cloned()
             })
-            .unwrap_or_else(|| "Menlo".into());
+            .unwrap_or_else(|| {
+                // Always there: on a Mac, and with Motty.
+                let mac = cfg!(target_os = "macos");
+                if mac { "Menlo" } else { "JetBrains Mono" }.into()
+            });
         let font = Font {
             family: family.into(),
             features: ligature_features(ligatures, true),

@@ -2,6 +2,9 @@
 //! that hold a terminal, the title, and the custom title and selection that
 //! scripts may set.
 
+// Only macOS has AppleScript.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use gpui::{App, Context, Entity, Window};
 
 use super::tabs::TabName;

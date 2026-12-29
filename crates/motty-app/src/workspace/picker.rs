@@ -127,7 +127,7 @@ pub(super) fn magnifier(color: Hsla) -> impl IntoElement {
 
 /// Applies a typing key to `query`: text, ⌫, ⌥⌫ (a word). False for keys
 /// that aren't editing.
-pub(super) fn edit_query(query: &mut String, ks: &Keystroke) -> bool {
+pub(crate) fn edit_query(query: &mut String, ks: &Keystroke) -> bool {
     let m = &ks.modifiers;
     if m.platform || m.control {
         return false;

@@ -260,7 +260,7 @@ impl ImageView {
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
-        let cmd = m.platform && !m.control && !m.alt;
+        let cmd = crate::platform::cmd(m) && !crate::platform::not_cmd(m) && !m.alt;
         match ks.key.as_str() {
             "left" if !m.modified() => self.step(false, cx),
             "right" if !m.modified() => self.step(true, cx),
@@ -274,7 +274,7 @@ impl ImageView {
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let delta = event.delta.pixel_delta(px(20.));
-        if event.modifiers.platform {
+        if crate::platform::cmd(&event.modifiers) {
             let factor = (f32::from(delta.y) / SCROLL_PER_E).exp();
             return self.zoom_by(factor, Some(event.position), cx);
         }
@@ -378,7 +378,9 @@ impl ImageView {
                     .bg(ink.at(0.15)),
             )
             .child(file_toolbar::send_to_chat(ink))
-            .child(file_toolbar::share(self.path.clone(), ink));
+            .when(crate::share::AVAILABLE, |d| {
+                d.child(file_toolbar::share(self.path.clone(), ink))
+            });
         file_toolbar::bar(left, file_toolbar::close(self.focus.clone(), ink))
     }
 }

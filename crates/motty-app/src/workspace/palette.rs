@@ -66,7 +66,7 @@ fn commands(ws: &Workspace, target: Option<&TerminalView>) -> Vec<Command> {
     if target.is_some_and(|t| t.cwd.is_some()) {
         list.extend([
             Command::new("Working Directory", "Copy Path", CopyPath),
-            Command::new("Working Directory", "Reveal in Finder", RevealInFinder),
+            Command::new("Working Directory", crate::platform::REVEAL, RevealInFinder),
         ]);
     }
     list.extend([
@@ -286,8 +286,17 @@ fn filter(commands: Vec<Command>, query: &str) -> Vec<Command> {
     scored.into_iter().map(|(_, c)| c).collect()
 }
 
+/// A binding as one piece of text: `⇧⌘T`, or `Ctrl+Shift+T`.
+pub(crate) fn shortcut_label(keystroke: &Keystroke) -> String {
+    let separator = if crate::platform::drawn_ui() { "+" } else { "" };
+    keycaps(keystroke).join(separator)
+}
+
 /// Key caps for a binding, modifiers in macOS order.
 pub(crate) fn keycaps(keystroke: &Keystroke) -> Vec<SharedString> {
+    if crate::platform::drawn_ui() {
+        return named_keycaps(keystroke);
+    }
     let m = &keystroke.modifiers;
     let mut caps: Vec<SharedString> = [
         (m.control, "⌃"),
@@ -315,6 +324,39 @@ pub(crate) fn keycaps(keystroke: &Keystroke) -> Vec<SharedString> {
         "pageup" => "⇞".into(),
         "pagedown" => "⇟".into(),
         key => key.to_uppercase(),
+    };
+    caps.push(key.into());
+    caps
+}
+
+/// Key caps by the names on a PC keyboard.
+fn named_keycaps(keystroke: &Keystroke) -> Vec<SharedString> {
+    let m = &keystroke.modifiers;
+    let mut caps: Vec<SharedString> = [
+        (m.control, "Ctrl"),
+        (m.alt, "Alt"),
+        (m.shift, "Shift"),
+        (m.platform, "Super"),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, name)| name.into())
+    .collect();
+    let key = match keystroke.key.as_str() {
+        "escape" => "Esc".into(),
+        "left" => "←".into(),
+        "right" => "→".into(),
+        "up" => "↑".into(),
+        "down" => "↓".into(),
+        "pageup" => "Page Up".into(),
+        "pagedown" => "Page Down".into(),
+        key if key.chars().count() == 1 => key.to_uppercase(),
+        key => {
+            let mut c = key.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default()
+        }
     };
     caps.push(key.into());
     caps
@@ -360,10 +402,9 @@ impl Workspace {
         let Some(palette) = &self.palette else {
             return Vec::new();
         };
-        filter(
-            commands(self, palette.target.as_ref().map(|t| t.read(cx))),
-            &palette.query,
-        )
+        let mut commands = commands(self, palette.target.as_ref().map(|t| t.read(cx)));
+        commands.retain(|c| !crate::platform::only_on_mac(&*c.action));
+        filter(commands, &palette.query)
     }
 
     fn edit_palette_query(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut String)) {
@@ -451,9 +492,9 @@ impl Workspace {
         match ks.key.as_str() {
             "enter" => {
                 let ix = self.palette.as_ref().map_or(0, |p| p.selected);
-                self.run_palette_command(ix, m.platform, window, cx);
+                self.run_palette_command(ix, crate::platform::cmd(m), window, cx);
             }
-            _ if m.platform => return,
+            _ if crate::platform::cmd(m) => return,
             "escape" => self.close_palette(window, cx),
             "up" => self.move_palette_selection(-1, cx),
             "down" => self.move_palette_selection(1, cx),

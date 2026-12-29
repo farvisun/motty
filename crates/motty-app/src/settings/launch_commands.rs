@@ -37,14 +37,14 @@ impl SettingsWindow {
                 self.launch.editing = None;
                 self.save_launch_command(ix, &text, cx);
             }
-            "backspace" if m.alt || m.platform => {
+            "backspace" if m.alt || crate::platform::cmd(m) => {
                 let keep = text.trim_end().rfind([' ', '/']).map_or(0, |i| i + 1);
-                text.truncate(if m.platform { 0 } else { keep });
+                text.truncate(if crate::platform::cmd(m) { 0 } else { keep });
             }
             "backspace" => {
                 text.pop();
             }
-            "v" if m.platform => {
+            "v" if crate::platform::cmd(m) => {
                 let pasted = cx.read_from_clipboard().and_then(|c| c.text());
                 // One line: a command, not a script.
                 text.push_str(
@@ -139,7 +139,7 @@ impl SettingsWindow {
             div()
                 .text_size(px(11.))
                 .text_color(c.secondary)
-                .when(mono, |d| d.font_family("Menlo"))
+                .when(mono, |d| d.font_family(crate::platform::MONO))
                 .child(SharedString::from(text))
         };
         let heading = |text: &'static str| {
@@ -165,7 +165,7 @@ impl SettingsWindow {
             } else {
                 c.control_border
             })
-            .font_family("Menlo")
+            .font_family(crate::platform::MONO)
             .text_size(px(11.5))
             .when(shown.is_empty(), |d| {
                 d.text_color(c.secondary).child(agent.command)

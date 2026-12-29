@@ -91,11 +91,13 @@ pub fn modifier_change() -> Option<(&'static str, bool)> {
 }
 
 /// AppKit's private-use characters for arrows, F-keys and the like.
+#[cfg(target_os = "macos")]
 fn is_function_key(c: char) -> bool {
     ('\u{F700}'..='\u{F8FF}').contains(&c)
 }
 
 /// kVK_ANSI_Keypad*.
+#[cfg(any(target_os = "macos", test))]
 fn is_keypad(code: u16) -> bool {
     matches!(
         code,
@@ -105,6 +107,7 @@ fn is_keypad(code: u16) -> bool {
 
 /// What the key types on a US keyboard (kVK_ANSI_*), for the kitty
 /// protocol's base layout key.
+#[cfg(any(target_os = "macos", test))]
 fn us_layout(code: u16) -> Option<char> {
     // Return and Tab (0x24, 0x30) aren't text keys.
     const KEYS: &[u8; 0x33] = b"asdfhgzxcv\0bqweryt123465=97-80]ou[ip\rlj'k;\\,/nm.\t `";

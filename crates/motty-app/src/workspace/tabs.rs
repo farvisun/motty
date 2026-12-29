@@ -630,7 +630,10 @@ impl Workspace {
             });
             let (item, pick) = act("Copy Path", Box::new(crate::actions::CopyPath));
             m.item(item, pick);
-            let (item, pick) = act("Reveal in Finder", Box::new(crate::actions::RevealInFinder));
+            let (item, pick) = act(
+                crate::platform::REVEAL,
+                Box::new(crate::actions::RevealInFinder),
+            );
             m.item(item, pick);
             let apps = super::open_with_apps(&self.config.open_with_apps);
             m.sub(

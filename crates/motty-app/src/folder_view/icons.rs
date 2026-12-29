@@ -8,7 +8,9 @@ use std::sync::Arc;
 use gpui::{Image, ImageFormat};
 
 /// Icons are drawn at this many points, at 2x.
+#[cfg(target_os = "macos")]
 const SIZE: f64 = 16.;
+#[cfg(target_os = "macos")]
 const SCALE: f64 = 2.;
 
 #[derive(Clone, Hash, PartialEq, Eq)]

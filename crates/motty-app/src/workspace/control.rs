@@ -324,6 +324,17 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<()> {
+        if !crate::platform::web_views() {
+            if target.starts_with("http://") || target.starts_with("https://") {
+                cx.open_url(target);
+                return Ok(());
+            }
+            let path = std::path::Path::new(target);
+            if path.is_file() && super::files::opens_elsewhere(path) {
+                cx.open_with_system(path);
+                return Ok(());
+            }
+        }
         let item: PaneItem = if target.starts_with("http://") || target.starts_with("https://") {
             self.make_web(Some(target.to_owned()), cx).into()
         } else {

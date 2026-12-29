@@ -122,6 +122,7 @@ actions!(
         RevealInFinder,
         OpenConfigFile,
         ShowWelcome,
+        ShowMainMenu,
         OpenSettings,
         About,
         CheckForUpdates,
@@ -357,10 +358,10 @@ fn b(keys: &'static str, action: impl Action, context: Option<&'static str>) -> 
 
 /// The default shortcuts on this system.
 fn defaults() -> Vec<DefaultKey> {
-    if cfg!(target_os = "macos") {
-        mac_defaults()
-    } else {
+    if crate::platform::drawn_ui() {
         ctrl_defaults()
+    } else {
+        mac_defaults()
     }
 }
 
@@ -1027,7 +1028,12 @@ mod tests {
     fn names_and_default_chords_for_config_lines() {
         assert_eq!(config_name(&NewTab), "new_tab");
         assert_eq!(config_name(&ActivateTab1), "activate_tab1");
-        assert_eq!(default_chords(&NewTab), vec!["cmd+t".to_string()]);
+        let new_tab = if crate::platform::drawn_ui() {
+            "ctrl+shift+t"
+        } else {
+            "cmd+t"
+        };
+        assert_eq!(default_chords(&NewTab), vec![new_tab.to_string()]);
         let ks = gpui::Keystroke::parse("cmd-shift-t").unwrap();
         assert_eq!(config_chord(&ks), "shift+cmd+t");
         // What we write parses back to the same binding.

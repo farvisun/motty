@@ -508,7 +508,7 @@ impl Workspace {
             })
             .sum::<f32>()
             + TAB_GAP * tabs.len().saturating_sub(1) as f32;
-        let room = self.details_width() - STRIP_LEFT - STRIP_RIGHT;
+        let room = self.details_width() - STRIP_LEFT - STRIP_RIGHT - self.frame.right;
         let strip = div()
             .flex_none()
             .h(px(CONTENT_TOP - 12.))
@@ -519,7 +519,7 @@ impl Workspace {
             .gap(px(TAB_GAP))
             .font_family(self.ui_font.clone())
             .on_mouse_down(MouseButton::Left, |event, window, _| {
-                super::titlebar_press(event, window)
+                crate::window_frame::titlebar_press(event, window)
             })
             .on_mouse_down(
                 MouseButton::Right,
@@ -784,7 +784,7 @@ impl Workspace {
     ) {
         let ks = &event.keystroke;
         let mut edited = false;
-        if ks.modifiers.platform {
+        if crate::platform::cmd(&ks.modifiers) {
             // ⌘V pastes a line; other ⌘ keys go on to their actions.
             if ks.key != "v" {
                 return;
@@ -862,7 +862,7 @@ impl Workspace {
                     dispatch(target.clone(), || Box::new(CopyPath)),
                 ),
                 (
-                    "Reveal in Finder".into(),
+                    crate::platform::REVEAL.into(),
                     Icon::Folder,
                     dispatch(target.clone(), || Box::new(RevealInFinder)),
                 ),
@@ -1451,7 +1451,8 @@ fn dispatch(
 }
 
 /// `open-with-app = "Name|bundle.id"` entries, else the editors found in
-/// /Applications.
+/// /Applications. Elsewhere than macOS a program's name stands in for the
+/// bundle id, and editors are looked for on PATH.
 pub(crate) fn open_with_apps(configured: &[String]) -> Vec<(String, String)> {
     if !configured.is_empty() {
         return configured
@@ -1462,6 +1463,11 @@ pub(crate) fn open_with_apps(configured: &[String]) -> Vec<(String, String)> {
             })
             .collect();
     }
+    installed_editors()
+}
+
+#[cfg(target_os = "macos")]
+fn installed_editors() -> Vec<(String, String)> {
     [
         ("VS Code", "Visual Studio Code", "com.microsoft.VSCode"),
         ("Cursor", "Cursor", "com.todesktop.230313mzl4w4u92"),
@@ -1474,12 +1480,31 @@ pub(crate) fn open_with_apps(configured: &[String]) -> Vec<(String, String)> {
     .collect()
 }
 
+#[cfg(not(target_os = "macos"))]
+fn installed_editors() -> Vec<(String, String)> {
+    [
+        ("VS Code", "code"),
+        ("VSCodium", "codium"),
+        ("Cursor", "cursor"),
+        ("Zed", "zed"),
+        ("Sublime Text", "subl"),
+        ("Text Editor", "gnome-text-editor"),
+        ("gedit", "gedit"),
+        ("Kate", "kate"),
+    ]
+    .into_iter()
+    .filter(|(_, program)| crate::platform::on_path(program))
+    .map(|(name, program)| (name.to_owned(), program.to_owned()))
+    .collect()
+}
+
 pub(crate) fn open_in(bundle: &str, path: &Path) {
-    let result = std::process::Command::new("/usr/bin/open")
-        .arg("-b")
-        .arg(bundle)
-        .arg(path)
-        .spawn();
+    let result = if cfg!(target_os = "macos") {
+        let mut open = std::process::Command::new("/usr/bin/open");
+        crate::platform::spawn(open.arg("-b").arg(bundle).arg(path))
+    } else {
+        crate::platform::spawn(std::process::Command::new(bundle).arg(path))
+    };
     if let Err(e) = result {
         tracing::warn!("couldn't open {} with {bundle}: {e}", path.display());
     }
@@ -1519,6 +1544,10 @@ pub(crate) fn apps_for(target: &str, extra: &[(String, String)]) -> Vec<(String,
                 }
             }
         }
+    }
+    #[cfg(not(target_os = "macos"))]
+    if !target.contains("://") {
+        apps = installed_editors();
     }
     for (name, bundle) in extra {
         if !apps.iter().any(|(_, b)| b == bundle) {

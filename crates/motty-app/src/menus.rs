@@ -316,7 +316,7 @@ fn git_info(dir: &std::path::Path) -> Option<Git> {
 }
 
 fn build(s: &Snapshot, live: &Live, cx: &mut App) {
-    cx.set_menus([
+    let menus = vec![
         Menu::new("Motty").items([
             MenuItem::action("About Motty", About),
             MenuItem::action("Check for Updates...", CheckForUpdates),
@@ -362,7 +362,12 @@ fn build(s: &Snapshot, live: &Live, cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Reload Terminal View", ReloadTerminalView),
         ]),
-    ]);
+    ];
+    if crate::platform::drawn_ui() {
+        crate::drawn_menu::set_main(menus, cx);
+    } else {
+        cx.set_menus(menus);
+    }
     crate::window_menu::patch();
 }
 
@@ -657,7 +662,7 @@ fn shell_menu(s: &Snapshot, live: &Live) -> Menu {
         MenuItem::action("Clear Scrollback Above", ClearScrollbackAbove),
         MenuItem::separator(),
         MenuItem::action("Copy Path", CopyPath),
-        MenuItem::action("Reveal in Finder", RevealInFinder),
+        MenuItem::action(crate::platform::REVEAL, RevealInFinder),
         MenuItem::submenu(Menu::new("Open in").items(open_in)),
         MenuItem::separator(),
         MenuItem::action("Vi Mode", ToggleViMode).checked(s.vi),
@@ -924,15 +929,31 @@ fn short(d: Duration) -> String {
     }
 }
 
-/// The standard About panel, with the bundle's name, version and icon.
-pub fn show_about() {
+/// The standard About panel, with the bundle's name, version and icon;
+/// elsewhere than on a Mac a prompt with the same.
+pub fn show_about(cx: &mut App) {
     #[cfg(target_os = "macos")]
-    if let Some(mtm) = objc2::MainThreadMarker::new() {
-        let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
-        app.orderFrontStandardAboutPanel(None);
-        #[allow(deprecated)]
-        app.activateIgnoringOtherApps(true);
+    if !crate::platform::drawn_ui() {
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+            app.orderFrontStandardAboutPanel(None);
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+        }
+        return;
     }
+    // Once the menu that asked is done with the window.
+    cx.defer(|cx| {
+        let Some(window) = cx.active_window() else {
+            return;
+        };
+        let _ = window.update(cx, |_, window, cx| {
+            let version = concat!("Version ", env!("CARGO_PKG_VERSION"));
+            let answer =
+                window.prompt(gpui::PromptLevel::Info, "Motty", Some(version), &["OK"], cx);
+            cx.spawn(async move |_| answer.await.ok()).detach();
+        });
+    });
 }
 
 #[cfg(test)]

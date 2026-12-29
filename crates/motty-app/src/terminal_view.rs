@@ -766,6 +766,39 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// Middle-click goes to a program that reads the mouse; else it pastes
+    /// what was last selected anywhere (the primary selection).
+    #[cfg(target_os = "linux")]
+    fn on_middle_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.focus_handle, cx);
+        if self.report_mouse(
+            input::MouseButton::Middle,
+            MouseAction::Press,
+            event.position,
+            &event.modifiers,
+        ) {
+            return;
+        }
+        if let Some(text) = cx.read_from_primary().and_then(|item| item.text()) {
+            self.paste_text(&text, false, window);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn on_middle_mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+        self.report_mouse(
+            input::MouseButton::Middle,
+            MouseAction::Release,
+            event.position,
+            &event.modifiers,
+        );
+    }
+
     fn on_mouse_move(
         &mut self,
         event: &MouseMoveEvent,
@@ -803,6 +836,10 @@ impl TerminalView {
             }
             drop(term);
             self.copy_on_select(cx);
+            #[cfg(target_os = "linux")]
+            if let Some(text) = self.selected_text() {
+                cx.write_to_primary(ClipboardItem::new_string(text));
+            }
             cx.notify();
         } else {
             self.report_mouse(
@@ -1055,6 +1092,13 @@ impl Render for TerminalView {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .map(|d| {
+                #[cfg(target_os = "linux")]
+                let d = d
+                    .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_mouse_down))
+                    .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_middle_mouse_up));
+                d
+            })
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_mouse_down))
             .on_mouse_up(MouseButton::Right, cx.listener(Self::on_right_mouse_up))
             .on_scroll(cx.listener(Self::on_scroll))

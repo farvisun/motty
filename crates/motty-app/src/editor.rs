@@ -510,6 +510,12 @@ impl FileEditor {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
         let select = m.shift;
+        // Macs go by word with ⌥ and to the end of the line or file with ⌘;
+        // elsewhere Ctrl goes by word, and Home and End do the rest.
+        let drawn = crate::platform::drawn_ui();
+        let line = !drawn && m.platform;
+        let word = if drawn { m.control } else { m.alt };
+        let whole = drawn && m.control;
         let cursor = self.cursor;
         let b = &self.buffer;
         let vertical = matches!(ks.key.as_str(), "up" | "down" | "pageup" | "pagedown");
@@ -517,18 +523,18 @@ impl FileEditor {
             self.goal_x = None;
         }
         match ks.key.as_str() {
-            "left" if self.selection().is_some() && !select && !m.platform && !m.alt => {
+            "left" if self.selection().is_some() && !select && !line && !word => {
                 let (a, _) = self.selection().unwrap_or((cursor, cursor));
                 self.move_to(a, false, cx);
             }
-            "right" if self.selection().is_some() && !select && !m.platform && !m.alt => {
+            "right" if self.selection().is_some() && !select && !line && !word => {
                 let (_, z) = self.selection().unwrap_or((cursor, cursor));
                 self.move_to(z, false, cx);
             }
             "left" => {
-                let to = if m.platform {
+                let to = if line {
                     smart_home(b, cursor)
-                } else if m.alt {
+                } else if word {
                     b.word_left(cursor)
                 } else {
                     b.prev(cursor)
@@ -536,17 +542,17 @@ impl FileEditor {
                 self.move_to(to, select, cx);
             }
             "right" => {
-                let to = if m.platform {
+                let to = if line {
                     Pos::new(cursor.line, b.line(cursor.line).len())
-                } else if m.alt {
+                } else if word {
                     b.word_right(cursor)
                 } else {
                     b.next(cursor)
                 };
                 self.move_to(to, select, cx);
             }
-            "up" if m.platform => self.move_to(Pos::default(), select, cx),
-            "down" if m.platform => {
+            "up" if line => self.move_to(Pos::default(), select, cx),
+            "down" if line => {
                 let end = b.end();
                 self.move_to(end, select, cx);
             }
@@ -565,15 +571,20 @@ impl FileEditor {
                 };
                 self.move_to(to, select, cx);
             }
+            "home" if whole => self.move_to(Pos::default(), select, cx),
+            "end" if whole => {
+                let end = b.end();
+                self.move_to(end, select, cx);
+            }
             "home" => self.move_to(smart_home(b, cursor), select, cx),
             "end" => {
                 let end = Pos::new(cursor.line, b.line(cursor.line).len());
                 self.move_to(end, select, cx);
             }
             "backspace" => {
-                let to = if m.platform {
+                let to = if line {
                     Pos::new(cursor.line, 0)
-                } else if m.alt {
+                } else if word {
                     b.word_left(cursor)
                 } else {
                     b.prev(cursor)
@@ -581,9 +592,9 @@ impl FileEditor {
                 self.delete_to(to, cx);
             }
             "delete" => {
-                let to = if m.platform {
+                let to = if line {
                     Pos::new(cursor.line, b.line(cursor.line).len())
-                } else if m.alt {
+                } else if word {
                     b.word_right(cursor)
                 } else {
                     b.next(cursor)
@@ -970,6 +981,8 @@ impl FileEditor {
     }
 }
 
+pub use preview_mode::open_history;
+
 /// Whether `path` has a rendered Preview (Markdown, SVG, HTML).
 pub fn previews(path: &Path) -> bool {
     preview_mode::Kind::of(path).is_some()
@@ -1129,7 +1142,11 @@ impl Render for FileEditor {
             .on_action(cx.listener(Self::save_action))
             .on_action(
                 cx.listener(|this, _: &crate::actions::TogglePreview, _, cx| {
-                    this.toggle_read_only(cx)
+                    if this.browser_preview() {
+                        this.open_in_browser(cx)
+                    } else {
+                        this.toggle_read_only(cx)
+                    }
                 }),
             )
             .on_action(

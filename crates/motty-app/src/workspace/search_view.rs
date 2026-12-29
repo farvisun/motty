@@ -445,7 +445,7 @@ impl SearchView {
             Scope::Files => 3,
         };
         match ks.key.as_str() {
-            "enter" if ks.modifiers.platform => {
+            "enter" if crate::platform::cmd(&ks.modifiers) => {
                 if let Some(ix) = self.selected {
                     self.open(ix, cx);
                 }
@@ -727,8 +727,13 @@ impl SearchView {
         let note = match (&self.error, &self.searched) {
             (Some(error), _) => Some(error.clone()),
             (None, None) => Some(match self.scope {
-                Scope::Tabs => "Type, then press ↩ to search every tab".to_owned(),
-                Scope::Files => "Type, then press ↩ to search the files in this folder".to_owned(),
+                Scope::Tabs => {
+                    crate::platform::keys("Type, then press ↩ to search every tab").to_string()
+                }
+                Scope::Files => {
+                    crate::platform::keys("Type, then press ↩ to search the files in this folder")
+                        .to_string()
+                }
             }),
             (None, Some(_)) if rows.is_empty() && !self.running => Some("No matches".into()),
             _ => None,

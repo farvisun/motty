@@ -127,14 +127,14 @@ impl SettingsWindow {
             cx.notify();
             return true;
         }
-        if ks.key == "enter" && m.platform {
+        if ks.key == "enter" && crate::platform::cmd(m) {
             self.save_rules(cx);
             return true;
         }
         let Some(field) = editor.field else {
-            return m.platform && ks.key == "w";
+            return crate::platform::cmd(m) && ks.key == "w";
         };
-        let paste = m.platform && ks.key == "v";
+        let paste = crate::platform::cmd(m) && ks.key == "v";
         let pasted = paste
             .then(|| cx.read_from_clipboard().and_then(|c| c.text()))
             .flatten();
@@ -148,9 +148,9 @@ impl SettingsWindow {
         }
         match ks.key.as_str() {
             "enter" | "tab" => editor.field = None,
-            "backspace" if m.alt || m.platform => {
+            "backspace" if m.alt || crate::platform::cmd(m) => {
                 let keep = text.trim_end().rfind([' ', '/', '·']).map_or(0, |i| i + 1);
-                text.truncate(if m.platform { 0 } else { keep });
+                text.truncate(if crate::platform::cmd(m) { 0 } else { keep });
             }
             "backspace" => {
                 text.pop();

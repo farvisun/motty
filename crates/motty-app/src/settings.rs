@@ -120,7 +120,21 @@ impl AssetSource for Assets {
             "undo-2",
             "git-commit-horizontal",
             "git-branch",
-            "square-chevron-right"
+            "square-chevron-right",
+            // Drawn menus.
+            "trash-2",
+            "square-pen",
+            "eraser",
+            "copy",
+            "clipboard-paste",
+            "bell",
+            "bell-off",
+            "volume-2",
+            "volume-x",
+            "list",
+            "history",
+            "menu",
+            "square"
         )
         .map(Cow::Borrowed))
     }
@@ -309,8 +323,8 @@ fn row(
     Row {
         section,
         group,
-        title: title.into(),
-        description: description.map(Into::into),
+        title: crate::platform::keys(&title.into()),
+        description: description.map(crate::platform::keys),
         control,
         dim: false,
     }
@@ -653,10 +667,11 @@ pub fn open(section: Option<Section>, cx: &mut App) {
         titlebar: Some(TitlebarOptions {
             title: Some("Settings".into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(16.), px(16.))),
+            traffic_light_position: Some(crate::platform::traffic_lights(16.)),
         }),
+        window_decorations: crate::window_frame::decorations(),
         window_min_size: Some(size(px(600.), px(380.))),
-        app_id: Some("dev.motty.Motty".into()),
+        app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     };
     match cx.open_window(options, |window, cx| {
@@ -870,7 +885,11 @@ impl SettingsWindow {
         if !(m.platform || m.control || m.alt || function_key) {
             self.status = Some((
                 false,
-                "Shortcuts need ⌘, ⌃ or ⌥ (or a function key).".into(),
+                if crate::platform::drawn_ui() {
+                    "Shortcuts need Ctrl or Alt (or a function key).".into()
+                } else {
+                    "Shortcuts need ⌘, ⌃ or ⌥ (or a function key).".into()
+                },
             ));
             return cx.notify();
         }
@@ -966,11 +985,7 @@ impl SettingsWindow {
                 if !path.exists() {
                     let _ = motty_theme::config::save(&[]);
                 }
-                if let Err(e) = std::process::Command::new("/usr/bin/open")
-                    .arg("-t")
-                    .arg(&path)
-                    .spawn()
-                {
+                if let Err(e) = crate::platform::open_text(&path) {
                     self.status = Some((false, format!("Couldn't open {}: {e}", path.display())));
                 }
             }
@@ -1103,11 +1118,11 @@ impl SettingsWindow {
             cx.stop_propagation();
             return cx.notify();
         }
-        if m.platform && ks.key == "w" {
+        if crate::platform::cmd(m) && ks.key == "w" {
             window.remove_window();
             return;
         }
-        if m.platform && ks.key == "f" {
+        if crate::platform::cmd(m) && ks.key == "f" {
             self.query.clear();
             self.search_open = true;
             cx.stop_propagation();
@@ -1167,7 +1182,7 @@ impl SettingsWindow {
                 invert: false,
             },
         ));
-        rows.push(row(
+        let quit = row(
             General,
             "General",
             "Quit When Last Window Closes",
@@ -1177,7 +1192,9 @@ impl SettingsWindow {
                 on: c.quit_after_last_window,
                 invert: false,
             },
-        ));
+        );
+        // Without a Dock there would be nothing left to click.
+        rows.extend((!crate::platform::drawn_ui()).then_some(quit));
         rows.push(row(
             General,
             "General",
@@ -1592,7 +1609,7 @@ impl SettingsWindow {
             "Motty CLI",
             "Command-Line Tool",
             Some(if installed {
-                "Installed at /usr/local/bin/motty"
+                crate::workspace::CLI_INSTALLED
             } else {
                 "Shells in Motty already have it; install it for other apps and terminals"
             }),
@@ -1608,7 +1625,11 @@ impl SettingsWindow {
             Controls,
             "Mouse",
             "Right-Click Action",
-            Some("What right-click does in a terminal (⌃-click always opens the menu)"),
+            Some(if crate::platform::drawn_ui() {
+                "What right-click does in a terminal"
+            } else {
+                "What right-click does in a terminal (⌃-click always opens the menu)"
+            }),
             choice(
                 "right-click-action",
                 &[
@@ -1665,11 +1686,11 @@ impl SettingsWindow {
             choice(
                 "link-cmd-shift-click",
                 &[
-                    ("Reveal in Finder", "reveal-finder"),
+                    (crate::platform::REVEAL, "reveal-finder"),
                     ("Open with Default App", "open-system-default"),
                 ],
                 match c.link_cmd_shift_click {
-                    LinkShiftClick::RevealFinder => "Reveal in Finder",
+                    LinkShiftClick::RevealFinder => crate::platform::REVEAL,
                     LinkShiftClick::OpenSystemDefault => "Open with Default App",
                 },
             ),
@@ -1810,7 +1831,7 @@ impl SettingsWindow {
             (
                 "Selection",
                 "Clear Selection on Copy",
-                "⌘C drops the selection (not with Copy on Select)",
+                "Copying drops the selection (not with Copy on Select)",
                 "selection-clear-on-copy",
                 b.clear_selection_on_copy,
             ),
@@ -1829,6 +1850,9 @@ impl SettingsWindow {
                 b.secure_input_indication,
             ),
         ] {
+            if group == "Secure Input" && crate::platform::drawn_ui() {
+                continue;
+            }
             let section = if group == "Selection" {
                 Selection
             } else {
@@ -1971,7 +1995,7 @@ impl SettingsWindow {
                 invert: false,
             },
         ));
-        rows.push(row(
+        let preview = row(
             Editor,
             "Editor",
             "Default to Preview / Read-Only",
@@ -1981,7 +2005,8 @@ impl SettingsWindow {
                 on: e.preview_readonly,
                 invert: false,
             },
-        ));
+        );
+        rows.extend(crate::platform::web_views().then_some(preview));
 
         // Agents
         // Nothing for these to act on until an agent reports in.
@@ -2113,14 +2138,14 @@ impl SettingsWindow {
             Appearance,
             "Theme",
             "Light Theme",
-            Some("Used while macOS is in light mode"),
+            Some("Used while the system is in light mode"),
             names_choice("theme", "Motty Light".into(), &light, c.theme.as_deref()),
         ));
         rows.push(row(
             Appearance,
             "Theme",
             "Dark Theme",
-            Some("Used while macOS is in dark mode"),
+            Some("Used while the system is in dark mode"),
             names_choice(
                 "theme-dark",
                 match c.theme.as_deref() {
@@ -2469,6 +2494,9 @@ impl SettingsWindow {
                 c.behavior.dock_error_badge,
             ),
         ] {
+            if crate::platform::drawn_ui() {
+                continue;
+            }
             rows.push(row(
                 Appearance,
                 "Dock Icon",
@@ -2489,7 +2517,7 @@ impl SettingsWindow {
                 Recipes,
                 "Saved Recipes",
                 "No Saved Recipes",
-                Some("Save a layout, commands or a snippet with File › Save… (⌘S)"),
+                Some("Save a layout, commands or a snippet with File › Save…"),
                 Control::Info("None".into()),
             ));
         }
@@ -2616,7 +2644,11 @@ impl SettingsWindow {
         rows.push(row(
             Advanced,
             "Config File",
-            "Show in Finder",
+            if cfg!(target_os = "macos") {
+                "Show in Finder"
+            } else {
+                crate::platform::REVEAL
+            },
             None,
             Control::Button("Reveal", Command::RevealConfig),
         ));
@@ -3238,6 +3270,13 @@ impl Render for SettingsWindow {
             .theme_editor
             .as_ref()
             .map(|e| self.render_theme_editor(e, &c, cx));
+        let frame = crate::window_frame::layer(
+            c.text,
+            false,
+            |window, _| window.remove_window(),
+            window,
+            cx,
+        );
         div()
             .id("settings")
             .key_context("Settings")
@@ -3248,13 +3287,27 @@ impl Render for SettingsWindow {
             .flex()
             .bg(c.content)
             .text_size(px(13.))
-            .font_family(".SystemUIFont")
+            .font_family(crate::fonts::system_ui(cx))
             .text_color(c.text)
+            .children(crate::platform::drawn_ui().then(|| {
+                // Beside the sidebar's and the page's own headers.
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(32.))
+                    .on_mouse_down(gpui::MouseButton::Left, |event, window, _| {
+                        crate::window_frame::titlebar_press(event, window)
+                    })
+            }))
             .child(sidebar)
             .child(main)
             .children(dialog)
             .children(rules_dialog)
             .children(theme_dialog)
+            .children(frame)
+            .children(crate::drawn_menu::layer(window, cx))
     }
 }
 
@@ -3435,7 +3488,7 @@ impl SettingsWindow {
                             .py(px(7.))
                             .rounded(px(6.))
                             .bg(c.field)
-                            .font_family("Menlo")
+                            .font_family(crate::platform::MONO)
                             .text_size(px(12.))
                             .child(SharedString::from(usage)),
                     ),
@@ -3591,7 +3644,7 @@ impl SettingsWindow {
             div()
                 .text_size(px(11.))
                 .text_color(c.secondary)
-                .when(mono, |d| d.font_family("Menlo"))
+                .when(mono, |d| d.font_family(crate::platform::MONO))
                 .child(SharedString::from(text))
         };
         div()
@@ -3623,7 +3676,7 @@ impl SettingsWindow {
                     .border(px(0.5))
                     .border_color(c.control_border)
                     .text_size(px(12.))
-                    .child("Reveal in Finder")
+                    .child(crate::platform::REVEAL)
                     .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&p)))
             }))
             .into_any_element()
@@ -3946,7 +3999,7 @@ impl SettingsWindow {
                             .flex_1()
                             .min_w_0()
                             .text_size(px(11.))
-                            .font_family("Menlo")
+                            .font_family(crate::platform::MONO)
                             .text_color(c.secondary)
                             .child(SharedString::from(text.clone())),
                     )
@@ -4053,7 +4106,7 @@ impl SettingsWindow {
                             } else {
                                 c.control_border
                             })
-                            .font_family("Menlo")
+                            .font_family(crate::platform::MONO)
                             .text_size(px(11.5))
                             .child(div().min_w_0().truncate().child(SharedString::from(shown)))
                             .when(editing.is_some(), |d| {

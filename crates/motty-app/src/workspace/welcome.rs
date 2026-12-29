@@ -134,14 +134,32 @@ fn load_themes() -> Vec<ThemeChoice> {
         .collect()
 }
 
+/// Where `motty` is when it's installed for other programs.
+fn cli_links() -> Vec<std::path::PathBuf> {
+    if cfg!(target_os = "macos") {
+        return vec!["/usr/local/bin/motty".into()];
+    }
+    // The package's own, and what Install CLI makes.
+    let mut links = vec!["/usr/bin/motty".into()];
+    links.extend(dirs::executable_dir().map(|bin| bin.join("motty")));
+    links
+}
+
+/// Shown once the command is installed.
+pub(crate) const CLI_INSTALLED: &str = if cfg!(target_os = "macos") {
+    "Installed at /usr/local/bin/motty."
+} else {
+    "Installed at ~/.local/bin/motty."
+};
+
 /// The `motty` command as other programs should run it: by name when it's
 /// on the usual PATH, else by its place in the app.
 pub(crate) fn cli_command() -> String {
     let Some(cli) = super::cli_dir().map(|d| d.join("motty")) else {
         return "motty".into();
     };
-    let linked = std::fs::canonicalize("/usr/local/bin/motty").ok();
-    if linked.as_deref() == Some(cli.as_path()) {
+    let linked = |link: &Path| std::fs::canonicalize(link).is_ok_and(|to| to == cli);
+    if cli_links().iter().any(|link| linked(link)) {
         return "motty".into();
     }
     let path = cli.to_string_lossy().into_owned();
@@ -152,8 +170,31 @@ pub(crate) fn cli_command() -> String {
     }
 }
 
+/// Links ~/.local/bin/motty, which Ubuntu puts on the PATH, to the app's
+/// CLI.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn install_cli(cli: &Path) -> Result<String, String> {
+    let bin = dirs::executable_dir().ok_or("There's no home folder.")?;
+    let link = bin.join("motty");
+    // An AppImage runs from a mount that goes away with it; the file
+    // itself answers to this name.
+    let target = std::env::var_os("APPIMAGE").map_or(cli.to_path_buf(), Into::into);
+    std::fs::create_dir_all(&bin)
+        .and_then(|()| match std::fs::symlink_metadata(&link) {
+            Ok(found) if !found.is_symlink() => {
+                Err(std::io::Error::other("another motty is already there"))
+            }
+            Ok(_) => std::fs::remove_file(&link),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| std::os::unix::fs::symlink(&target, &link))
+        .map_err(|e| format!("Couldn't create {}: {e}", link.display()))?;
+    Ok(CLI_INSTALLED.into())
+}
+
 /// Links /usr/local/bin/motty to the app's CLI, asking for an administrator
 /// password when the folder isn't writable.
+#[cfg(target_os = "macos")]
 pub(crate) fn install_cli(cli: &Path) -> Result<String, String> {
     let link = Path::new("/usr/local/bin/motty");
     let direct = std::fs::create_dir_all("/usr/local/bin").and_then(|_| {
@@ -164,7 +205,7 @@ pub(crate) fn install_cli(cli: &Path) -> Result<String, String> {
         std::os::unix::fs::symlink(cli, link)
     });
     if direct.is_ok() {
-        return Ok("Installed at /usr/local/bin/motty.".into());
+        return Ok(CLI_INSTALLED.into());
     }
     let quoted = format!("'{}'", cli.to_string_lossy().replace('\'', r"'\''"));
     let script = format!(
@@ -177,7 +218,7 @@ pub(crate) fn install_cli(cli: &Path) -> Result<String, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if out.status.success() {
-        Ok("Installed at /usr/local/bin/motty.".into())
+        Ok(CLI_INSTALLED.into())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
         Err(if err.contains("-128") {
@@ -666,9 +707,7 @@ impl Workspace {
         });
         let installed = cli == "motty";
         let (status, status_color) = match &w.install {
-            Install::Idle if installed => {
-                ("Installed at /usr/local/bin/motty.".into(), c.placeholder)
-            }
+            Install::Idle if installed => (CLI_INSTALLED.into(), c.placeholder),
             Install::Idle => (
                 "Shells in Motty already have it; install it for other apps and terminals.".into(),
                 c.placeholder,

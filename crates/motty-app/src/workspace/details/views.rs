@@ -85,6 +85,29 @@ impl Workspace {
             return note(format!("There's no view named “{id}”."));
         };
         match view.kind {
+            ViewKind::Web if !crate::platform::web_views() => {
+                let url = view.url.clone().unwrap_or_default();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(note(url.clone()))
+                    .child(
+                        div()
+                            .id("details-view-browser")
+                            .mx(px(INSET - 8.))
+                            .px(px(8.))
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(6.))
+                            .text_color(c.accent)
+                            .hover(|s| s.bg(c.hover))
+                            .child("Open in Browser")
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                    )
+                    .into_any_element()
+            }
             ViewKind::Web => {
                 let page = self.web_page(&view, cx);
                 fill(page.into_any_element())

@@ -143,9 +143,9 @@ impl FolderView {
                                 window.dispatch_action(Box::new(crate::actions::SendToChat), cx)
                             }),
                     )
-                    .child({
+                    .when(crate::share::AVAILABLE, |d| {
                         let path = self.path.clone();
-                        icon("folder-share", "icons/share.svg", "Share").on_click(
+                        d.child(icon("folder-share", "icons/share.svg", "Share").on_click(
                             move |event, window, _| {
                                 crate::share::show(
                                     window,
@@ -153,7 +153,7 @@ impl FolderView {
                                     event.position(),
                                 )
                             },
-                        )
+                        ))
                     }),
             );
 

@@ -392,7 +392,7 @@ impl Workspace {
         entries.push(Item::new("Configure Open With…").into());
         picks.push(Pick::ConfigureOpenWith);
         entries.push(Entry::Separator);
-        entries.push(Item::new("Reveal in Finder").into());
+        entries.push(Item::new(crate::platform::REVEAL).into());
         picks.push(Pick::Reveal(path.clone()));
         entries.push(Item::new("Copy Path").into());
         picks.push(Pick::Copy(path));

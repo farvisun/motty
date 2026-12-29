@@ -5,6 +5,7 @@
 //! works, through the keymap). Run after each `set_menus`.
 
 /// Items shown without their shortcut, as Otty shows them.
+#[cfg(target_os = "macos")]
 const UNSHOWN_KEYS: [&str; 10] = [
     "Send to Chat...",
     "Vi Mode",

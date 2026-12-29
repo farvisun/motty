@@ -10,7 +10,7 @@ pub struct SystemState {
     /// Connected to another host: its destination as typed (`user@host`),
     /// empty when it couldn't be read.
     pub ssh: Option<String>,
-    /// `caffeinate` is keeping the system awake.
+    /// `caffeinate` (`systemd-inhibit` on Linux) is keeping the system awake.
     pub caffeinate: bool,
 }
 
@@ -25,7 +25,7 @@ impl SystemState {
         for (pid, name) in procs {
             match name {
                 "sudo" | "su" | "doas" => state.sudo = true,
-                "caffeinate" => state.caffeinate = true,
+                "caffeinate" | "systemd-inhibit" => state.caffeinate = true,
                 "ssh" | "mosh-client" | "et" if state.ssh.is_none() => {
                     let dest = (name == "ssh")
                         .then(|| args(pid))

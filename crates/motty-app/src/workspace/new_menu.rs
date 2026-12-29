@@ -102,11 +102,13 @@ impl Workspace {
             Item::new("New File Browser"),
             Pick::Action(Box::new(NewFileBrowser)),
         ));
-        entries.push(add(
-            &mut picks,
-            Item::new("New Web Browser…"),
-            Pick::Action(Box::new(NewWebBrowser)),
-        ));
+        if crate::platform::web_views() {
+            entries.push(add(
+                &mut picks,
+                Item::new("New Web Browser…"),
+                Pick::Action(Box::new(NewWebBrowser)),
+            ));
+        }
         entries.push(add(&mut picks, Item::new("Open…"), Pick::Open));
         entries.push(add(
             &mut picks,

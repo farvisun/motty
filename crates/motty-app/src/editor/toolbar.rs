@@ -206,17 +206,28 @@ impl FileEditor {
                         }),
                 )
             })
-            .when_some(self.path.clone().filter(|_| file), |d, path| {
-                d.child(icon("editor-share", "icons/share.svg", "Share").on_click(
-                    move |event, window, _| {
-                        crate::share::show(
-                            window,
-                            crate::share::Shared::File(&path),
-                            event.position(),
-                        )
-                    },
-                ))
-            });
+            .when(self.browser_preview(), |d| {
+                d.child(
+                    icon("editor-preview", "icons/globe.svg", "Preview in Browser")
+                        .on_click(cx.listener(|this, _, _, cx| this.open_in_browser(cx))),
+                )
+            })
+            .when_some(
+                self.path
+                    .clone()
+                    .filter(|_| file && crate::share::AVAILABLE),
+                |d, path| {
+                    d.child(icon("editor-share", "icons/share.svg", "Share").on_click(
+                        move |event, window, _| {
+                            crate::share::show(
+                                window,
+                                crate::share::Shared::File(&path),
+                                event.position(),
+                            )
+                        },
+                    ))
+                },
+            );
         if self.read_only
             && !self.lockable
             && !self.can_edit

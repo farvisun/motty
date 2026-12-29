@@ -52,7 +52,7 @@ impl TerminalView {
         }
         let link = self
             .pointer
-            .filter(|_| modifiers.platform)
+            .filter(|_| crate::platform::cmd(modifiers))
             .and_then(|pos| self.link_at(pos));
         if link != self.hovered_link {
             self.hovered_link = link;
@@ -84,7 +84,11 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(link) = self.hovered_link.clone().filter(|_| modifiers.platform) else {
+        let Some(link) = self
+            .hovered_link
+            .clone()
+            .filter(|_| crate::platform::cmd(modifiers))
+        else {
             return false;
         };
         match (&link.target, modifiers.shift) {

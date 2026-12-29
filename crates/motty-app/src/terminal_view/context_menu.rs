@@ -93,7 +93,8 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if event.button != MouseButton::Left
+        if crate::platform::drawn_ui()
+            || event.button != MouseButton::Left
             || !event.modifiers.control
             || event.modifiers.platform
             || self.captures_mouse(&event.modifiers)
@@ -172,7 +173,7 @@ impl TerminalView {
                 add(
                     &mut entries,
                     &mut picks,
-                    Item::new("Reveal in Finder"),
+                    Item::new(crate::platform::REVEAL),
                     Pick::Reveal(path.clone()),
                 );
                 let folder = if path.is_dir() {

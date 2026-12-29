@@ -154,7 +154,7 @@ impl TerminalView {
                                     div()
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(text)
-                                        .child(SharedString::from(*key)),
+                                        .child(crate::platform::keys(key)),
                                 )
                                 .child(div().text_color(secondary).child(SharedString::from(*what)))
                         })),

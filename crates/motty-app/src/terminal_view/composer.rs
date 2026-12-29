@@ -403,10 +403,12 @@ impl TerminalView {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
         match ks.key.as_str() {
-            "enter" if m.platform && m.shift && !m.alt && !m.control => {
+            "enter"
+                if crate::platform::cmd(m) && m.shift && !m.alt && !crate::platform::not_cmd(m) =>
+            {
                 self.broadcast_composer(window, cx)
             }
-            "enter" if m.platform && !m.shift && !m.control => {
+            "enter" if crate::platform::cmd(m) && !m.shift && !crate::platform::not_cmd(m) => {
                 self.send_composer(m.alt, window, cx)
             }
             "escape" if !m.modified() => self.close_composer(window, cx),
@@ -452,7 +454,10 @@ impl TerminalView {
         let input = match &self.queue.input {
             Some(input) => input.clone(),
             None => {
-                let input = self.text_field("Queue a prompt or a command — ↩ to add", cx);
+                let input = self.text_field(
+                    &crate::platform::keys("Queue a prompt or a command — ↩ to add"),
+                    cx,
+                );
                 self.queue.input = Some(input.clone());
                 input
             }
@@ -555,7 +560,10 @@ impl TerminalView {
         if let Some(input) = &self.queue.input {
             input.update(cx, |e, cx| {
                 e.set_text(&text, cx);
-                e.set_placeholder("Edit the prompt — ↩ to save, ⎋ to cancel", cx);
+                e.set_placeholder(
+                    crate::platform::keys("Edit the prompt — ↩ to save, ⎋ to cancel"),
+                    cx,
+                );
             });
         }
         cx.notify();
@@ -596,7 +604,10 @@ impl TerminalView {
                 }
                 input.update(cx, |e, cx| {
                     e.set_text("", cx);
-                    e.set_placeholder("Queue a prompt or a command — ↩ to add", cx);
+                    e.set_placeholder(
+                        crate::platform::keys("Queue a prompt or a command — ↩ to add"),
+                        cx,
+                    );
                 });
                 self.dispatch(window, cx);
             }
@@ -604,7 +615,10 @@ impl TerminalView {
                 if self.queue.editing.take().is_some() {
                     input.update(cx, |e, cx| {
                         e.set_text("", cx);
-                        e.set_placeholder("Queue a prompt or a command — ↩ to add", cx);
+                        e.set_placeholder(
+                            crate::platform::keys("Queue a prompt or a command — ↩ to add"),
+                            cx,
+                        );
                     });
                     self.dispatch(window, cx);
                 } else {
@@ -897,11 +911,11 @@ impl TerminalView {
             .justify_between()
             .text_size(px(11.))
             .text_color(c.secondary)
-            .child(if floating {
+            .child(crate::platform::keys(if floating {
                 "⌘↩ Send   ⇧⌘↩ All Panes   ⌥⌘↩ Queue   Esc Dock"
             } else {
                 "⌘↩ Send   ⇧⌘↩ All Panes   ⌥⌘↩ Queue   Esc Close"
-            })
+            }))
             .child(
                 div()
                     .flex()

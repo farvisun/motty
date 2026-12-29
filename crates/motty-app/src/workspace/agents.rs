@@ -434,6 +434,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !crate::platform::web_views() {
+            let style = super::terminal_style(&self.config, &self.theme, cx);
+            return crate::editor::open_history(session, &style, cx);
+        }
         self.open_editor(Some(session.path), window, cx);
     }
 

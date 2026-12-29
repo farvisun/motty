@@ -93,7 +93,7 @@ pub fn load_user(cx: &mut App) {
 }
 
 /// First installed family among the config's `font-family` and the theme's
-/// `font-mono` list; Menlo is always present on macOS.
+/// `font-mono` list, else the one always there.
 pub fn terminal_family(config: &Config, theme: &Theme, cx: &App) -> String {
     terminal_family_in(config, theme, &families(cx))
 }
@@ -107,7 +107,7 @@ pub fn terminal_family_in(config: &Config, theme: &Theme, available: &[String]) 
         .chain(theme.token.font_mono.iter())
         .find(|name| available.iter().any(|a| a.eq_ignore_ascii_case(name)))
         .cloned()
-        .unwrap_or_else(|| "Menlo".into())
+        .unwrap_or_else(|| crate::platform::MONO.into())
 }
 
 /// First available family in a CSS-style `font-ui` list. The CSS
@@ -118,7 +118,7 @@ pub fn ui_family(list: &[String], cx: &App) -> String {
         match name.as_str() {
             "-apple-system" | "BlinkMacSystemFont" | "system-ui" | "SF Pro" | "SF Pro Text"
             | "sans-serif" => {
-                return ".SystemUIFont".into();
+                return system_ui(cx).into();
             }
             other if available.iter().any(|a| a.eq_ignore_ascii_case(other)) => {
                 return other.to_owned();
@@ -126,5 +126,28 @@ pub fn ui_family(list: &[String], cx: &App) -> String {
             _ => {}
         }
     }
-    ".SystemUIFont".into()
+    system_ui(cx).into()
+}
+
+/// The interface's font: the system's own on a Mac, else the first of the
+/// usual desktops' that's installed.
+pub fn system_ui(cx: &App) -> &'static str {
+    const GPUI_DEFAULT: &str = ".SystemUIFont";
+    if cfg!(target_os = "macos") {
+        return GPUI_DEFAULT;
+    }
+    let available = families(cx);
+    [
+        "Ubuntu Sans",
+        "Ubuntu",
+        "Adwaita Sans",
+        "Cantarell",
+        "Inter",
+        "Noto Sans",
+        "Open Sans",
+        "DejaVu Sans",
+    ]
+    .into_iter()
+    .find(|name| available.iter().any(|a| a == name))
+    .unwrap_or(GPUI_DEFAULT)
 }

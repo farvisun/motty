@@ -1073,7 +1073,7 @@ impl Workspace {
             Target::Editor(_, editor) => {
                 let mut v = vec![("Switch to Tab", Act::Run)];
                 if let Some(path) = editor.read(cx).path().map(Path::to_path_buf) {
-                    v.push(("Reveal in Finder", Act::Reveal(path.clone())));
+                    v.push((crate::platform::REVEAL, Act::Reveal(path.clone())));
                     v.push(("Copy Path", Act::Copy(path.display().to_string())));
                 }
                 v
@@ -1086,7 +1086,14 @@ impl Workspace {
                     ("Move Tab to New Window", Act::TabToWindow(handle, view)),
                 ];
                 if let Some(cwd) = cwd {
-                    v.push(("Reveal CWD in Finder", Act::Reveal(cwd.clone())));
+                    v.push((
+                        if cfg!(target_os = "macos") {
+                            "Reveal CWD in Finder"
+                        } else {
+                            "Show CWD in Files"
+                        },
+                        Act::Reveal(cwd.clone()),
+                    ));
                     v.push(("Copy CWD Path", Act::Copy(cwd.display().to_string())));
                 }
                 v
@@ -1106,7 +1113,7 @@ impl Workspace {
                     Act::Start(path.clone(), Place::Split(Direction::Down)),
                 ),
                 ("Change Directory Here", Act::Run),
-                ("Reveal in Finder", Act::Reveal(path.clone())),
+                (crate::platform::REVEAL, Act::Reveal(path.clone())),
                 ("Copy Path", Act::Copy(path.display().to_string())),
                 ("Forget This Folder", Act::Forget(path)),
             ],
@@ -1151,7 +1158,7 @@ impl Workspace {
                     ));
                     v.push(("Change Directory Here", Act::Cd(dir)));
                 }
-                v.push(("Reveal in Finder", Act::Reveal(path.clone())));
+                v.push((crate::platform::REVEAL, Act::Reveal(path.clone())));
                 v.push(("Copy Path", Act::Copy(path.display().to_string())));
                 v
             }
@@ -1348,7 +1355,7 @@ impl Workspace {
         let ks = &event.keystroke;
         let m = &ks.modifiers;
         let key = ks.key.as_str();
-        if m.platform && !m.shift && !m.alt && !m.control {
+        if crate::platform::cmd(m) && !m.shift && !m.alt && !crate::platform::not_cmd(m) {
             if let Some((filter, ..)) = FILTERS.iter().find(|(_, _, k)| *k == key) {
                 if let Some(oq) = self.open_quickly.as_mut() {
                     oq.filter = *filter;
@@ -1484,7 +1491,7 @@ impl Workspace {
                 children.push(picker::header(group, TEXT_LEFT, first, &c).into_any_element());
             }
             let badge = if oq.quick_select && ix < 9 {
-                format!("⌘{}", ix + 1)
+                crate::platform::keys(&format!("⌘{}", ix + 1)).to_string()
             } else {
                 item.kind.tag().to_owned()
             };
@@ -1590,11 +1597,11 @@ impl Workspace {
             .text_size(px(12.))
             .font_weight(gpui::FontWeight::MEDIUM)
             .text_color(c.placeholder)
-            .child("Quick Select ⌘")
+            .child(crate::platform::keys("Quick Select ⌘"))
             .child(if more {
-                format!("Actions ⌘K   {verb} ↩")
+                crate::platform::keys(&format!("Actions ⌘K   {verb} ↩"))
             } else {
-                format!("{verb} ↩")
+                crate::platform::keys(&format!("{verb} ↩"))
             });
 
         let card = picker::card(WIDTH, &c)
@@ -1604,9 +1611,9 @@ impl Workspace {
             .on_key_down(cx.listener(Self::on_open_quickly_key))
             .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
                 if let Some(oq) = this.open_quickly.as_mut()
-                    && oq.quick_select != e.modifiers.platform
+                    && oq.quick_select != crate::platform::cmd(&e.modifiers)
                 {
-                    oq.quick_select = e.modifiers.platform;
+                    oq.quick_select = crate::platform::cmd(&e.modifiers);
                     cx.notify();
                 }
             }))

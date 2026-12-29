@@ -47,10 +47,46 @@ pub(super) struct Preview {
 impl FileEditor {
     /// Whether the pane shows the rendered file rather than its text.
     pub fn previewing(&self) -> bool {
+        if !crate::platform::web_views() {
+            return false;
+        }
         if self.transcript.is_some() {
             return !self.raw;
         }
         self.read_only && self.path.as_deref().and_then(Kind::of).is_some()
+    }
+
+    /// Whether the file can be shown rendered in the browser, where Motty
+    /// can't show it so itself.
+    pub(super) fn browser_preview(&self) -> bool {
+        !crate::platform::web_views() && self.kind().is_some()
+    }
+
+    /// Opens the rendered file in the browser: Markdown and a session's
+    /// History as Motty renders them, HTML and SVG as they are on disk.
+    pub(super) fn open_in_browser(&mut self, cx: &mut Context<Self>) {
+        let (Some(path), Some(kind)) = (self.path.clone(), self.kind()) else {
+            return;
+        };
+        let colors = PreviewColors::from_style(&self.style);
+        let page = match (kind, &self.transcript) {
+            (Kind::Html | Kind::Svg, _) => return cx.open_with_system(&path),
+            (Kind::Transcript, None) => return,
+            (Kind::Transcript, Some(session)) => {
+                return open_history(session.clone(), &self.style, cx);
+            }
+            (Kind::Markdown, _) => {
+                let mermaid = Some(crate::browser_page::MERMAID_URL);
+                preview::markdown_html(&self.buffer.text(), &colors, mermaid)
+            }
+        };
+        match crate::browser_page::publish(page, path.parent()) {
+            Ok(url) => cx.open_url(&url),
+            Err(e) => {
+                self.error = Some(format!("Couldn't open the preview: {e}"));
+                cx.notify();
+            }
+        }
     }
 
     fn kind(&self) -> Option<Kind> {
@@ -248,6 +284,30 @@ impl FileEditor {
             }
         }
     }
+}
+
+/// Opens `session`'s History in the browser.
+pub fn open_history(
+    session: sessions::Session,
+    style: &motty_render::TerminalStyle,
+    cx: &mut gpui::App,
+) {
+    let colors = PreviewColors::from_style(style);
+    let font = PageFont {
+        family: style.font.family.to_string(),
+        size: f32::from(style.font_size),
+        faces: String::new(),
+    };
+    let page = cx.background_spawn(async move {
+        let messages = sessions::transcript(&session);
+        let html = history_page::html(&session, &messages, &colors, &font);
+        crate::browser_page::publish(html, None)
+    });
+    cx.spawn(async move |cx| match page.await {
+        Ok(url) => cx.update(|cx| cx.open_url(&url)),
+        Err(e) => tracing::warn!("couldn't open the History: {e}"),
+    })
+    .detach();
 }
 
 /// The terminal's font for a page; the bundled one is copied beside the

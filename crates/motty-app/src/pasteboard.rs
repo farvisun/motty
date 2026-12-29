@@ -20,6 +20,7 @@ pub fn write_html(plain: &str, html: &str) {
 
 /// What the Composer's ⌘V takes from the clipboard instead of its text.
 #[derive(Debug, PartialEq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum Rich {
     /// A picture copied on its own (a screenshot, Copy Image), as PNG.
     Image(Vec<u8>),
@@ -38,6 +39,7 @@ pub fn read_rich() -> Option<Rich> {
 
 /// MIME types and the pasteboard types macOS keeps them as. A type not
 /// listed is kept under its MIME name.
+#[cfg(target_os = "macos")]
 const MIME_TYPES: &[(&str, &str)] = &[
     ("text/plain", "public.utf8-plain-text"),
     ("text/html", "public.html"),
@@ -52,6 +54,7 @@ const MIME_TYPES: &[(&str, &str)] = &[
 ];
 
 /// The pasteboard type for `mime`, parameters (`;charset=utf-8`) aside.
+#[cfg(target_os = "macos")]
 fn pasteboard_type(mime: &str) -> String {
     let base = mime
         .split(';')
@@ -66,6 +69,7 @@ fn pasteboard_type(mime: &str) -> String {
 }
 
 /// The MIME type a pasteboard type stands for, if it has one.
+#[cfg(target_os = "macos")]
 fn mime_type(pasteboard: &str) -> Option<String> {
     match MIME_TYPES.iter().find(|(_, t)| *t == pasteboard) {
         Some((m, _)) => Some((*m).to_owned()),

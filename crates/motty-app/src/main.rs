@@ -1,8 +1,13 @@
 mod actions;
 mod agents;
 mod applescript;
+// Macs show these pages in a web view.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod browser_page;
 mod dock;
 mod dock_click;
+mod drawn_menu;
+mod drawn_prompt;
 mod editor;
 mod file_kind;
 mod file_search;
@@ -23,6 +28,7 @@ mod notifications;
 mod panes;
 mod pasteboard;
 mod pip;
+mod platform;
 mod ports;
 mod preview;
 mod quick_terminal;
@@ -46,6 +52,7 @@ mod web_pane;
 // Some of the web view's API isn't used yet.
 #[allow(dead_code)]
 mod web_view;
+mod window_frame;
 mod window_menu;
 mod workspace;
 
@@ -116,7 +123,7 @@ fn main() {
             menus::refresh(cx);
         });
         cx.on_action(|_: &actions::OpenSettings, cx| settings::open(None, cx));
-        cx.on_action(|_: &actions::About, _| menus::show_about());
+        cx.on_action(|_: &actions::About, cx| menus::show_about(cx));
         cx.on_action(|_: &actions::CheckForUpdates, cx| updater::check_now(cx));
         cx.on_action(|a: &actions::CopyText, cx| {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(a.text.clone()))
@@ -137,13 +144,19 @@ fn main() {
         });
         // Otty stays in the Dock after its last window closes unless
         // `quit-after-last-window-closed`; a Dock click opens a window.
+        // Without a Dock it always quits.
         cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() && load_config().quit_after_last_window {
+            if cx.windows().is_empty()
+                && (platform::drawn_ui() || load_config().quit_after_last_window)
+            {
                 cx.quit();
             }
         })
         .detach();
 
+        if platform::drawn_ui() {
+            drawn_prompt::install(cx);
+        }
         recovery::start(cx);
         let config = load_config();
         for w in actions::bind_keys(cx, &config.keybinds) {
@@ -180,6 +193,10 @@ fn main() {
         }
     });
 }
+
+/// The bundle identifier; on Linux also the desktop entry's name, which ties
+/// windows to their icon.
+pub const APP_ID: &str = "dev.motty.Motty";
 
 /// Values from `motty config set --transient`, in place of the files'
 /// until Motty quits.
@@ -445,7 +462,7 @@ fn open_window_with_bounds(
 ) -> anyhow::Result<gpui::WindowHandle<Workspace>> {
     let moving = moved.is_some();
     let mode = mode_for(cx.window_appearance());
-    let theme = config.resolve_theme(mode).theme;
+    let theme = platform::theme(config.resolve_theme(mode).theme);
     let bounds = match restore {
         _ if at.is_some() => at.unwrap_or_default(),
         Some(state) => {
@@ -465,10 +482,11 @@ fn open_window_with_bounds(
         titlebar: Some(TitlebarOptions {
             title: Some("Motty".into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(9.), px(9.))),
+            traffic_light_position: Some(platform::traffic_lights(9.)),
         }),
+        window_decorations: window_frame::decorations(),
         window_background: workspace::background_appearance(&theme),
-        app_id: Some("dev.motty.Motty".into()),
+        app_id: Some(APP_ID.into()),
         window_min_size: Some(size(px(360.), px(200.))),
         // The titlebar strip moves and zooms the window itself. Left to
         // AppKit, a double-click on a titlebar button zoomed the window

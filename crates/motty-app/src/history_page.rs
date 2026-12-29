@@ -7,7 +7,8 @@
 //!
 //! The page talks back through `window.webkit.messageHandlers.motty` (see
 //! [`crate::web_view::WebViewOptions::messages`]): right-clicks, the
-//! selection and link clicks arrive as [`PageMessage`]s.
+//! selection and link clicks arrive as [`PageMessage`]s. In a browser the
+//! page leaves those to the browser.
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
@@ -490,13 +491,14 @@ pub fn is_session_log(path: &Path) -> bool {
 }
 
 const SCRIPT: &str = "\
-const post=m=>{try{webkit.messageHandlers.motty.postMessage(JSON.stringify(m))}catch(e){}};\
-document.addEventListener('contextmenu',e=>{e.preventDefault();\
+const app=window.webkit?.messageHandlers?.motty;\
+const post=m=>{try{app.postMessage(JSON.stringify(m))}catch(e){}};\
+document.addEventListener('contextmenu',e=>{if(!app)return;e.preventDefault();\
 post({selection:String(getSelection())});post({menu:[e.clientX,e.clientY]})});\
 let pending;document.addEventListener('selectionchange',()=>{clearTimeout(pending);\
 pending=setTimeout(()=>post({selection:String(getSelection())}),120)});\
 document.addEventListener('click',e=>{const a=e.target.closest('a[href]');\
-if(a){e.preventDefault();post({open:a.href})}});\
+if(a&&app){e.preventDefault();post({open:a.href})}});\
 window.mottyUpdate=html=>{\
 const open=[...document.querySelectorAll('details[open]')].map(d=>d.id);\
 const end=innerHeight+scrollY>=document.documentElement.scrollHeight-4,y=scrollY;\

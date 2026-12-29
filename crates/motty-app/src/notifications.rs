@@ -14,8 +14,14 @@ const ID_PREFIX: &str = "motty-";
 /// the main thread.
 static CLICKS: OnceLock<async_channel::Sender<u64>> = OnceLock::new();
 
+/// Notifications to show, from wherever they're raised to the main thread.
+#[cfg(not(target_os = "macos"))]
+static POSTS: OnceLock<async_channel::Sender<gpui::SystemNotification>> = OnceLock::new();
+
 /// Starts handling clicks on notifications: each goes to its pane.
 pub fn install(cx: &mut App) {
+    #[cfg(not(target_os = "macos"))]
+    install_posts(cx);
     let (tx, rx) = async_channel::unbounded::<u64>();
     if CLICKS.set(tx).is_err() {
         return;
@@ -23,6 +29,24 @@ pub fn install(cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok(pane) = rx.recv().await {
             cx.update(|cx| crate::ipc::reveal_pane_by_id(pane, cx));
+        }
+    })
+    .detach();
+}
+
+/// Shows what [`notify`] posts, through GPUI (the desktop's notification
+/// service on Linux).
+#[cfg(not(target_os = "macos"))]
+fn install_posts(cx: &mut App) {
+    let (tx, rx) = async_channel::unbounded();
+    if POSTS.set(tx).is_err() {
+        return;
+    }
+    cx.set_app_identity(crate::APP_ID, "Motty");
+    cx.on_system_notification_response(|response, _| clicked(&response.tag));
+    cx.spawn(async move |cx| {
+        while let Ok(notification) = rx.recv().await {
+            cx.update(|cx| cx.show_system_notification(notification));
         }
     })
     .detach();
@@ -51,7 +75,6 @@ fn pane_of(identifier: &str) -> Option<u64> {
 }
 
 /// A notification was clicked: go to its pane, if it names one.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn clicked(identifier: &str) {
     if let (Some(pane), Some(tx)) = (pane_of(identifier), CLICKS.get()) {
         let _ = tx.try_send(pane);
@@ -174,7 +197,14 @@ mod mac {
 
 #[cfg(not(target_os = "macos"))]
 pub fn notify(title: &str, body: &str, pane: Option<u64>) {
-    tracing::debug!(title, body, ?pane, "notification");
+    if let Some(tx) = POSTS.get() {
+        let _ = tx.try_send(gpui::SystemNotification {
+            tag: identifier(pane).into(),
+            title: title.to_owned().into(),
+            body: body.to_owned().into(),
+            actions: Vec::new(),
+        });
+    }
 }
 
 #[cfg(test)]

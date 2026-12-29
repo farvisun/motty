@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, BoxShadow, Context, DispatchPhase, Entity, EntityId, FocusHandle, Focusable,
-    FontWeight, Hsla, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, Pixels, Point,
-    SharedString, Subscription, Task, Transformation, Window, WindowAppearance,
-    WindowBackgroundAppearance, canvas, div, percentage, point, prelude::*, px, svg,
+    FontWeight, Hsla, MouseButton, MouseExitEvent, MouseMoveEvent, Pixels, Point, SharedString,
+    Subscription, Task, Transformation, Window, WindowAppearance, WindowBackgroundAppearance,
+    canvas, div, percentage, point, prelude::*, px, svg,
 };
 use motty_render::{TerminalStyle, hsla};
 use motty_term::alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
@@ -27,6 +27,7 @@ use crate::recovery::{PaneState, TabState, WindowState};
 use crate::terminal_view::PaneMode;
 use crate::terminal_view::{TerminalEvent, TerminalView};
 use crate::titlebar;
+use crate::window_frame::{self, titlebar_press};
 
 mod agents;
 mod closing;
@@ -54,11 +55,12 @@ mod welcome;
 
 pub(crate) use agents::Place;
 pub(crate) use details::{apps_for, open_in, open_with_apps, web_url};
-pub(crate) use palette::keycaps;
+pub(crate) use palette::{keycaps, shortcut_label};
+pub(crate) use picker::edit_query;
 pub(crate) use scripting::ScriptTab;
 pub(crate) use tabs::MovedTab;
 pub use welcome::first_run;
-pub(crate) use welcome::{cli_command, install_cli};
+pub(crate) use welcome::{CLI_INSTALLED, cli_command, install_cli};
 mod picker;
 
 /// The native titlebar height that the sidebar layout reserves.
@@ -300,6 +302,9 @@ pub struct Workspace {
     /// Last background appearance and edited flag given to the native window;
     /// both reach AppKit on every call, so they are only set on change.
     native_state: Option<(WindowBackgroundAppearance, bool)>,
+    /// Room the window's buttons take in the titlebar, where Motty draws
+    /// them.
+    frame: window_frame::Insets,
     /// The tabs sidebar (`sidebar-visible`, ⌘⇧L).
     sidebar_visible: bool,
     /// The details panel (⌘⇧R) and what it shows.
@@ -427,6 +432,9 @@ fn terminfo_exists(name: &str) -> bool {
     dirs.extend(
         [
             "/usr/share/terminfo",
+            // Debian and Ubuntu keep the common ones here.
+            "/lib/terminfo",
+            "/etc/terminfo",
             "/opt/homebrew/share/terminfo",
             "/usr/local/share/terminfo",
         ]
@@ -589,7 +597,7 @@ impl Workspace {
         for w in config.warnings.iter().chain(&parsed.warnings) {
             tracing::warn!("{w}");
         }
-        let theme = parsed.theme;
+        let theme = crate::platform::theme(parsed.theme);
         crate::native_menu::follow_theme(theme.meta.mode == motty_theme::Mode::Dark);
         let ui_font = crate::fonts::ui_family(&theme.token.font_ui, cx).into();
         let mono_font = crate::fonts::terminal_family(&config, &theme, cx).into();
@@ -714,6 +722,7 @@ impl Workspace {
             details: Default::default(),
             backdrops: Backdrops::default(),
             native_state: None,
+            frame: Default::default(),
             sidebar_visible,
             pointer: None,
             new_menu_open: false,
@@ -1550,11 +1559,7 @@ impl Workspace {
             }
             path
         });
-        if let Err(e) = std::process::Command::new("/usr/bin/open")
-            .arg("-t")
-            .arg(&path)
-            .spawn()
-        {
+        if let Err(e) = crate::platform::open_text(&path) {
             tracing::warn!("couldn't open {}: {e}", path.display());
         }
     }
@@ -1647,7 +1652,7 @@ impl Workspace {
     /// Draws everything in `theme`: on reload, and while the theme picker
     /// previews one.
     fn show_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        self.theme = theme;
+        self.theme = crate::platform::theme(theme);
         crate::native_menu::follow_theme(self.theme.meta.mode == motty_theme::Mode::Dark);
         self.ui_font = crate::fonts::ui_family(&self.theme.token.font_ui, cx).into();
         self.mono_font = crate::fonts::terminal_family(&self.config, &self.theme, cx).into();
@@ -3020,6 +3025,16 @@ impl Workspace {
             let width = self.sidebar_inner_width();
             width - t.sidebar.padding.right - SIDEBAR_ICON_INSET + 6. - titlebar::GROUP
         } else {
+            self.collapsed_left()
+        }
+    }
+
+    /// Where the titlebar is free with the sidebar hidden: after the window's
+    /// buttons.
+    fn collapsed_left(&self) -> f32 {
+        if crate::platform::drawn_ui() {
+            self.frame.left
+        } else {
             titlebar::COLLAPSED_LEFT
         }
     }
@@ -3096,7 +3111,7 @@ impl Workspace {
             div()
                 .absolute()
                 .top(px(titlebar::TOP))
-                .right(px(titlebar::DETAILS_RIGHT))
+                .right(px(titlebar::DETAILS_RIGHT + self.frame.right))
                 .child(
                     button("details-toggle", titlebar::BUTTON)
                         .child(titlebar::panel(
@@ -3153,7 +3168,7 @@ impl Workspace {
             div()
                 .absolute()
                 .top(px(6.))
-                .right(px(43.5))
+                .right(px(43.5 + self.frame.right))
                 .flex()
                 .gap(px(6.))
                 .children(pin)
@@ -3477,6 +3492,7 @@ impl Focusable for Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::note_window_bounds(window);
+        self.frame = window_frame::insets(true, window, cx);
         SPINNING.with(|s| s.set(false));
         self.refresh_looks(cx);
         let tear_off = self.watch_tear_off(cx);
@@ -3557,9 +3573,9 @@ impl Render for Workspace {
                 0.
             } else if self.config.window_layout.horizontal() {
                 // The bar holds the buttons; only the traffic lights are left.
-                titlebar::COLLAPSED_LEFT + titlebar::TITLE_PAD_LEFT
+                self.collapsed_left() + titlebar::TITLE_PAD_LEFT
             } else {
-                titlebar::COLLAPSED_LEFT + titlebar::GROUP + titlebar::TITLE_PAD_LEFT
+                self.collapsed_left() + titlebar::GROUP + titlebar::TITLE_PAD_LEFT
             },
         ]
         .into_iter()
@@ -3684,6 +3700,11 @@ impl Render for Workspace {
                     .flex_none()
                     .on_mouse_down(MouseButton::Left, |event, window, _| {
                         titlebar_press(event, window)
+                    })
+                    .when(crate::platform::drawn_ui(), |d| {
+                        d.on_mouse_down(MouseButton::Right, |event, window, _| {
+                            window.show_window_menu(event.position)
+                        })
                     }),
             )
             .when(
@@ -3694,6 +3715,13 @@ impl Render for Workspace {
             .children(tab_bar)
             .child(title_band);
 
+        let frame = window_frame::layer(
+            hsla(native_label(t, 1., 1.)),
+            true,
+            |window, cx| window.dispatch_action(Box::new(CloseWindow), cx),
+            window,
+            cx,
+        );
         self.keep_spinning(SPINNING.with(std::cell::Cell::get), cx);
         let root = div().id("workspace");
         self.register_menu_actions(root, cx)
@@ -3946,6 +3974,9 @@ impl Render for Workspace {
                 this.fork_focused("up", window, cx)
             }))
             .on_action(cx.listener(|this, _: &OpenConfigFile, _, _| this.open_config_file()))
+            .on_action(|_: &ShowMainMenu, window, cx| {
+                crate::drawn_menu::main_menu(window_frame::below_menu_button(), window, cx)
+            })
             .on_action(cx.listener(|this, _: &ShowWelcome, w, cx| this.show_welcome(w, cx)))
             .on_action(cx.listener(|this, _: &NextTab, w, cx| this.cycle(1, w, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, w, cx| this.cycle(-1, w, cx)))
@@ -3978,6 +4009,8 @@ impl Render for Workspace {
             .children(self.render_pills(window, cx))
             .children(overlays)
             .child(tear_off)
+            .children(frame)
+            .children(crate::drawn_menu::layer(window, cx))
     }
 }
 
@@ -3990,14 +4023,6 @@ struct PointerAt {
 
 /// A press on the titlebar, which the window leaves to us: a double-click
 /// zooms (or whatever the system setting says), anything else moves it.
-fn titlebar_press(event: &MouseDownEvent, window: &mut Window) {
-    if event.click_count == 2 {
-        window.titlebar_double_click();
-    } else {
-        window.start_window_move();
-    }
-}
-
 /// What session recovery (or reopening a closed tab) keeps of `tab`. With
 /// `scrollback`, each pane's scrollback is handed to it, and the name it
 /// returns is saved with the pane.

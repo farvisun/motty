@@ -5,6 +5,9 @@ use std::path::Path;
 
 use gpui::{Pixels, Point, Window};
 
+/// Whether there is a share menu to show.
+pub const AVAILABLE: bool = cfg!(target_os = "macos");
+
 /// What to share.
 #[allow(dead_code)] // Url: the web pane's Share.
 pub enum Shared<'a> {

@@ -274,7 +274,7 @@ impl FolderView {
                     self.set_query(String::new(), cx);
                     window.focus(&self.focus, cx);
                 }
-                "down" if !m.platform => {
+                "down" if !crate::platform::cmd(m) => {
                     window.focus(&self.focus, cx);
                     if self.selected_ix().is_none() {
                         self.select_ix(0, cx);
@@ -292,12 +292,12 @@ impl FolderView {
             cx.stop_propagation();
             return;
         }
-        if m.control || m.alt {
+        if crate::platform::not_cmd(m) || m.alt {
             return;
         }
         let ix = self.selected_ix();
         let row = ix.and_then(|ix| self.rows.get(ix)).cloned();
-        match (ks.key.as_str(), m.platform) {
+        match (ks.key.as_str(), crate::platform::cmd(m)) {
             ("up", true) => self.go_up(cx),
             ("down", true) | ("enter", false) => self.open_selected(cx),
             ("up", false) => self.select_ix(ix.map_or(0, |ix| ix.saturating_sub(1)), cx),
@@ -360,7 +360,7 @@ impl FolderView {
             picks.extend(apps.into_iter().map(|(_, bundle)| Pick::OpenWith(bundle)));
         }
         entries.push(MenuEntry::Separator);
-        entries.push(Item::new("Reveal in Finder").into());
+        entries.push(Item::new(crate::platform::REVEAL).into());
         picks.push(Pick::Reveal);
         entries.push(Item::new("Copy Path").into());
         picks.push(Pick::CopyPath);

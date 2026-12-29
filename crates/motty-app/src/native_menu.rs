@@ -1,6 +1,6 @@
 //! Native pop-up menus (AppKit `NSMenu`): the terminal's right-click menu
 //! and the settings window's pop-up buttons, so they look and behave like
-//! every other Mac menu.
+//! every other Mac menu. Elsewhere [`crate::drawn_menu`] draws them.
 //!
 //! AppKit tracks a pop-up menu in a nested run loop. It's run from a
 //! foreground task, outside any GPUI update, so GPUI keeps drawing and
@@ -149,6 +149,11 @@ pub fn follow_theme(dark: bool) {
     THEME_DARK.with(|d| d.set(Some(dark)));
 }
 
+/// Whether the theme menus follow is a dark one.
+pub fn theme_is_dark() -> bool {
+    THEME_DARK.with(|d| d.get()).unwrap_or_default()
+}
+
 /// [`popup_then`] for a menu with an [`Entry::Name`] field: `on_close`
 /// also gets the field's value when it was changed (or reset to empty).
 /// `dark` draws it dark or light rather than as the theme is.
@@ -163,11 +168,10 @@ pub fn popup_named(
 ) {
     let dark = dark.or_else(|| THEME_DARK.with(|d| d.get()));
     #[cfg(target_os = "macos")]
-    mac::popup(entries, position, selected, dark, window, cx, on_close);
-    #[cfg(not(target_os = "macos"))]
-    on_close(None, None, window, cx);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (entries, position, selected, dark);
+    if !crate::platform::drawn_ui() {
+        return mac::popup(entries, position, selected, dark, window, cx, on_close);
+    }
+    crate::drawn_menu::popup(entries, position, selected, dark, window, cx, on_close);
 }
 
 #[cfg(target_os = "macos")]
