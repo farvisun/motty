@@ -1603,7 +1603,7 @@ impl SettingsWindow {
                 invert: false,
             },
         ));
-        let installed = crate::workspace::cli_command() == "motty";
+        let installed = crate::workspace::cli_installed();
         rows.push(row(
             Shell,
             "Motty CLI",

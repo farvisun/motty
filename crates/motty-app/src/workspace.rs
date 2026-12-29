@@ -60,7 +60,9 @@ pub(crate) use picker::edit_query;
 pub(crate) use scripting::ScriptTab;
 pub(crate) use tabs::MovedTab;
 pub use welcome::first_run;
-pub(crate) use welcome::{CLI_INSTALLED, cli_command, install_cli};
+#[cfg(not(target_os = "macos"))]
+pub(crate) use welcome::link_appimage_cli;
+pub(crate) use welcome::{CLI_INSTALLED, cli_command, cli_installed, install_cli};
 mod picker;
 
 /// The native titlebar height that the sidebar layout reserves.

@@ -123,7 +123,7 @@ pub fn hide(window: &Window) {
     #[cfg(target_os = "macos")]
     mac::hide(window);
     #[cfg(not(target_os = "macos"))]
-    let _ = window;
+    window.minimize_window();
 }
 
 /// The Quick Terminal: it comes to whichever Space is showing, over

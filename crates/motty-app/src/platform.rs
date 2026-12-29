@@ -1,7 +1,8 @@
 //! What differs between systems in how Motty itself looks and behaves.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use gpui::{Modifiers, SharedString};
 
@@ -9,7 +10,6 @@ use gpui::{Modifiers, SharedString};
 /// the window's buttons, with Ctrl shortcuts. `MOTTY_DRAWN_UI=1` turns it
 /// on in a debug build on a Mac, to work on it there.
 pub fn drawn_ui() -> bool {
-    use std::sync::OnceLock;
     static PREVIEW: OnceLock<bool> = OnceLock::new();
     !cfg!(target_os = "macos")
         || cfg!(debug_assertions)
@@ -98,6 +98,7 @@ pub fn only_on_mac(action: &dyn gpui::Action) -> bool {
             PinWindow::name_for_type(),
             ToggleSecureKeyboardEntry::name_for_type(),
             NewWebBrowser::name_for_type(),
+            InsertScreenshot::name_for_type(),
         ]
         .contains(&name)
 }
@@ -130,6 +131,82 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
 } else {
     "Show in Files"
 };
+
+/// The AppImage Motty runs from, if it does.
+pub fn appimage() -> Option<&'static Path> {
+    static IMAGE: OnceLock<Option<PathBuf>> = OnceLock::new();
+    IMAGE
+        .get_or_init(|| {
+            let image = std::env::var_os("APPIMAGE").map(PathBuf::from)?;
+            // Set for something else's AppImage when that started Motty.
+            let mount = std::env::var_os("APPDIR").map(PathBuf::from)?;
+            let ours = std::env::current_exe().is_ok_and(|exe| exe.starts_with(mount));
+            (ours && cfg!(target_os = "linux")).then_some(image)
+        })
+        .as_deref()
+}
+
+/// What the system starts Motty with: links and files, as URLs. `None` when
+/// it was started with options (`-e`), which are for a Motty of its own.
+#[cfg(not(target_os = "macos"))]
+pub fn arguments() -> Option<Vec<String>> {
+    let options = std::env::args().nth(1).is_some_and(|a| a.starts_with('-'));
+    (!options).then(urls_given)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn urls_given() -> Vec<String> {
+    std::env::args_os()
+        .skip(1)
+        .filter_map(|arg| {
+            let text = arg.to_string_lossy();
+            if text.contains("://") {
+                return Some(text.into_owned());
+            }
+            let path = std::path::absolute(&arg).ok()?;
+            path.exists().then(|| crate::preview::file_url(&path))
+        })
+        .collect()
+}
+
+/// Hands `urls` to the Motty that already runs, or asks it for a window
+/// when there are none. False when there isn't one.
+#[cfg(not(target_os = "macos"))]
+pub fn hand_over(urls: &[String]) -> bool {
+    use motty_ipc::{Client, NewWindowParams, OpenParams, PaneRef, Place, method};
+    use serde_json::Value;
+    // A build being worked on runs beside the installed one.
+    if cfg!(debug_assertions) {
+        return false;
+    }
+    let Ok(mut client) = Client::connect_at(&motty_ipc::default_socket_path()) else {
+        return false;
+    };
+    let _ = client.set_timeout(Some(std::time::Duration::from_secs(5)));
+    if urls.is_empty() {
+        let params = NewWindowParams {
+            cwd: None,
+            line: None,
+            title: None,
+        };
+        return client.call::<_, Value>(method::NEW_WINDOW, &params).is_ok();
+    }
+    for url in urls {
+        let target = match url.strip_prefix("file://") {
+            Some(path) => crate::percent_decode(path),
+            None => url.clone(),
+        };
+        let params = OpenParams {
+            pane: PaneRef::default(),
+            target,
+            place: Place::Tab,
+        };
+        if let Err(e) = client.call::<_, Value>(method::OPEN, &params) {
+            tracing::warn!("couldn't open {url}: {e:#}");
+        }
+    }
+    true
+}
 
 /// Starts a program that goes on without Motty.
 pub fn spawn(command: &mut Command) -> std::io::Result<()> {

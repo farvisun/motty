@@ -125,6 +125,8 @@ pub mod method {
     pub const KEYBIND_LIST: &str = "keybind-list";
     pub const RECIPE_LIST: &str = "recipe-list";
     pub const RECIPE_APPLY: &str = "recipe-apply";
+    /// Show the Quick Terminal, or hide it when it's in front.
+    pub const QUICK_TERMINAL: &str = "quick-terminal";
 }
 
 /// `motty config set --transient`: config.toml lines that take the place

@@ -111,6 +111,9 @@ enum Command {
     View(open::View),
     /// Open a file (or URL) as a pane, editable.
     Edit(open::View),
+    /// Show the Quick Terminal, or hide it when it's in front. On Linux,
+    /// give this command a key in the desktop's keyboard settings.
+    QuickTerminal,
     /// Run a command with a spinner on its tab, then a badge and a
     /// notification (unless -q); exits with its status. `motty
     /// watch:<agent> <session-id>` instead waits for an agent session.
@@ -277,6 +280,7 @@ fn run(ctx: &Ctx, command: Command) -> anyhow::Result<ExitCode> {
         Command::Open(o) => open::open(ctx, o),
         Command::View(v) => open::view(ctx, v, false),
         Command::Edit(v) => open::view(ctx, v, true),
+        Command::QuickTerminal => open::quick_terminal(ctx),
         Command::Watch { command } => watch::watch(ctx, &command),
         Command::Worktree { cmd } => worktree::run(ctx, cmd),
         Command::Agents => tree::agents(ctx),

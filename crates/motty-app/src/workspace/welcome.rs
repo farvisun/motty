@@ -152,21 +152,53 @@ pub(crate) const CLI_INSTALLED: &str = if cfg!(target_os = "macos") {
     "Installed at ~/.local/bin/motty."
 };
 
+/// The link to this Motty's command, if it's installed.
+fn cli_link(cli: &Path) -> Option<std::path::PathBuf> {
+    let ours = crate::platform::appimage().unwrap_or(cli);
+    cli_links()
+        .into_iter()
+        .find(|link| std::fs::canonicalize(link).is_ok_and(|to| to == ours))
+}
+
+pub(crate) fn cli_installed() -> bool {
+    super::cli_dir().is_some_and(|d| cli_link(&d.join("motty")).is_some())
+}
+
 /// The `motty` command as other programs should run it: by name when it's
 /// on the usual PATH, else by its place in the app.
 pub(crate) fn cli_command() -> String {
     let Some(cli) = super::cli_dir().map(|d| d.join("motty")) else {
         return "motty".into();
     };
-    let linked = |link: &Path| std::fs::canonicalize(link).is_ok_and(|to| to == cli);
-    if cli_links().iter().any(|link| linked(link)) {
-        return "motty".into();
-    }
+    let cli = match cli_link(&cli) {
+        // Ubuntu puts ~/.local/bin on the PATH at login, if it's there.
+        #[cfg(not(target_os = "macos"))]
+        Some(link) if !crate::platform::on_path("motty") => link,
+        Some(_) => return "motty".into(),
+        None => cli,
+    };
     let path = cli.to_string_lossy().into_owned();
     if path.contains(|c: char| c.is_whitespace() || "'\"$`\\".contains(c)) {
         format!("'{}'", path.replace('\'', r"'\''"))
     } else {
         path
+    }
+}
+
+/// An AppImage's command is there only while Motty runs, so it's linked
+/// for other programs (agents' hooks) from the start, unless there's a
+/// `motty` already.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn link_appimage_cli() {
+    let link = dirs::executable_dir().map(|bin| bin.join("motty"));
+    // Exists: also not a link to an AppImage that has moved.
+    if crate::platform::appimage().is_none() || link.is_none_or(|link| link.exists()) {
+        return;
+    }
+    if let Some(cli) = super::cli_path()
+        && let Err(e) = install_cli(&cli)
+    {
+        tracing::warn!("{e}");
     }
 }
 
@@ -178,7 +210,7 @@ pub(crate) fn install_cli(cli: &Path) -> Result<String, String> {
     let link = bin.join("motty");
     // An AppImage runs from a mount that goes away with it; the file
     // itself answers to this name.
-    let target = std::env::var_os("APPIMAGE").map_or(cli.to_path_buf(), Into::into);
+    let target = crate::platform::appimage().unwrap_or(cli);
     std::fs::create_dir_all(&bin)
         .and_then(|()| match std::fs::symlink_metadata(&link) {
             Ok(found) if !found.is_symlink() => {
@@ -187,7 +219,7 @@ pub(crate) fn install_cli(cli: &Path) -> Result<String, String> {
             Ok(_) => std::fs::remove_file(&link),
             Err(_) => Ok(()),
         })
-        .and_then(|()| std::os::unix::fs::symlink(&target, &link))
+        .and_then(|()| std::os::unix::fs::symlink(target, &link))
         .map_err(|e| format!("Couldn't create {}: {e}", link.display()))?;
     Ok(CLI_INSTALLED.into())
 }

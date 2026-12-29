@@ -189,6 +189,10 @@ fn dispatch(request: Request, reply: Reply, cx: &mut App) {
         method::ACTION => parse(request.params).and_then(|p| action(p, cx)),
         method::LIST_ACTIONS => Ok(json!(action_names(cx))),
         method::AGENT_STATE => parse(request.params).and_then(|p| agent_state(p, cx)),
+        method::QUICK_TERMINAL => {
+            cx.defer(crate::quick_terminal::toggle);
+            Ok(Value::Null)
+        }
         method::OPEN => parse(request.params).and_then(|p| open(p, cx)),
         method::CONFIG_RELOAD => {
             crate::workspace::reload_all(cx);
@@ -650,6 +654,11 @@ fn open(p: OpenParams, cx: &mut App) -> anyhow::Result<Value> {
         handle.update(cx, |workspace, window, cx| {
             workspace.open_web(Some(p.target.clone()), window, cx)
         })?;
+        return Ok(Value::Null);
+    }
+    // Ours: the system would only hand it back.
+    if p.target.starts_with(crate::url_scheme::SCHEME) {
+        crate::url_scheme::open(&p.target, cx);
         return Ok(Value::Null);
     }
     if p.target.contains("://") || p.target.starts_with("mailto:") {

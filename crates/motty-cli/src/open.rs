@@ -81,9 +81,11 @@ fn start_motty() -> bool {
 fn start_motty() -> bool {
     use std::os::unix::process::CommandExt as _;
     use std::process::Stdio;
-    let app = std::env::current_exe()
-        .ok()
-        .map(|exe| exe.with_file_name("motty-app"))
+    // An AppImage's files go away with this command; the image itself
+    // starts the app.
+    let app = std::env::var_os("APPIMAGE")
+        .map(std::path::PathBuf::from)
+        .or_else(|| Some(std::env::current_exe().ok()?.with_file_name("motty-app")))
         .filter(|app| app.is_file());
     app.is_some_and(|app| {
         std::process::Command::new(app)
@@ -118,6 +120,12 @@ fn connect(ctx: &Ctx, launch: bool) -> anyhow::Result<(Client, bool)> {
             }
         }
     }
+}
+
+pub fn quick_terminal(ctx: &Ctx) -> anyhow::Result<ExitCode> {
+    let (mut client, _) = connect(ctx, true)?;
+    client.call::<_, Value>(method::QUICK_TERMINAL, &Value::Null)?;
+    Ok(ExitCode::SUCCESS)
 }
 
 pub fn open(ctx: &Ctx, o: Open) -> anyhow::Result<ExitCode> {

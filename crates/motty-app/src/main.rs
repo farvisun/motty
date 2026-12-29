@@ -66,6 +66,14 @@ use crate::workspace::{Workspace, mode_for};
 
 fn main() {
     motty_term::perf::launched();
+    #[cfg(target_os = "linux")]
+    if platform::appimage().is_some() {
+        // Not for the shells: what they start isn't this AppImage.
+        for name in ["APPIMAGE", "APPDIR"] {
+            // SAFETY: nothing else runs yet.
+            unsafe { std::env::remove_var(name) };
+        }
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("MOTTY_LOG")
@@ -74,9 +82,21 @@ fn main() {
         .init();
 
     applescript::register();
+    // Another launch (the desktop's icon, a link) goes to the Motty that
+    // runs, as macOS sees to by itself.
+    #[cfg(not(target_os = "macos"))]
+    let arguments = platform::arguments();
+    #[cfg(not(target_os = "macos"))]
+    if arguments.as_deref().is_some_and(platform::hand_over) {
+        return;
+    }
     let app = application().with_assets(settings::Assets);
     // Files opened from Finder (recipes), handled once the app runs.
     let (opened_tx, opened) = async_channel::unbounded::<Vec<String>>();
+    #[cfg(not(target_os = "macos"))]
+    if let Some(urls) = arguments.filter(|urls| !urls.is_empty()) {
+        let _ = opened_tx.send_blocking(urls);
+    }
     app.on_open_urls(move |urls| {
         let _ = opened_tx.send_blocking(urls);
     });
@@ -157,6 +177,8 @@ fn main() {
         if platform::drawn_ui() {
             drawn_prompt::install(cx);
         }
+        #[cfg(not(target_os = "macos"))]
+        workspace::link_appimage_cli();
         recovery::start(cx);
         let config = load_config();
         for w in actions::bind_keys(cx, &config.keybinds) {

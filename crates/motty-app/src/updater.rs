@@ -1,8 +1,10 @@
 //! Updates from GitHub releases: a daily check (`check-for-updates`) and
-//! Motty › Check for Updates…. Installing downloads Motty.dmg, checks its
-//! SHA-256 and its Ed25519 signature (made in the release workflow with the
-//! key whose public half is [`PUBLIC_KEY`]), swaps the app bundle in place and
-//! restarts; the running copy keeps working until then.
+//! Motty › Check for Updates…. Installing downloads this system's [`ASSET`]
+//! (Motty.dmg, or the AppImage), checks its SHA-256 and its Ed25519 signature
+//! (made in the release workflow with the key whose public half is
+//! [`PUBLIC_KEY`]), swaps the app in place and restarts; the running copy
+//! keeps working until then. A Motty from a `.deb` only says there's a new
+//! one: the package manager's files aren't ours to replace.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,9 +19,14 @@ use sha2::{Digest, Sha256};
 use crate::workspace::Workspace;
 
 const LATEST: &str = "https://api.github.com/repos/farvisun/motty/releases/latest";
-const ASSET: &str = "Motty.dmg";
+const ASSET: &str = if cfg!(target_os = "macos") {
+    "Motty.dmg"
+} else if cfg!(target_arch = "aarch64") {
+    "Motty-aarch64.AppImage"
+} else {
+    "Motty-x86_64.AppImage"
+};
 const SUMS: &str = "SHA256SUMS.txt";
-const SIGNATURE: &str = "Motty.dmg.sig";
 /// Sparkle-format EdDSA key (`generate_keys --account motty`, login Keychain);
 /// the private half is the MOTTY_ED_PRIVATE_KEY secret of the release workflow.
 const PUBLIC_KEY: &str = "GNDDdFMCrQGu2suZq/EiE7BKhgbtl34DbuDejoF+22k=";
@@ -31,16 +38,40 @@ struct Release {
     version: String,
     notes: String,
     page: String,
-    dmg: String,
+    /// Where [`ASSET`] is.
+    download: String,
     /// From the asset's digest, or SHA256SUMS.txt.
     sha256: Option<String>,
-    /// Motty.dmg.sig: the base64 Ed25519 signature of Motty.dmg.
+    /// The asset's `.sig`: its base64 Ed25519 signature.
     signature: Option<String>,
 }
 
-/// The daily check. Only an installed bundle checks; `cargo run` doesn't.
+/// How this Motty was installed.
+#[derive(Clone, Debug, PartialEq)]
+enum Installed {
+    /// An app bundle or an AppImage, which can be replaced.
+    App(PathBuf),
+    /// By the system's package manager.
+    Package,
+    /// It wasn't: a cargo build.
+    No,
+}
+
+fn installed() -> Installed {
+    if let Some(app) = app_bundle().or_else(|| crate::platform::appimage().map(Path::to_path_buf)) {
+        return Installed::App(app);
+    }
+    let packaged = std::env::current_exe().is_ok_and(|exe| exe == Path::new("/usr/bin/motty-app"));
+    if packaged {
+        Installed::Package
+    } else {
+        Installed::No
+    }
+}
+
+/// The daily check. Only an installed Motty checks; `cargo run` doesn't.
 pub fn start(cx: &mut App) {
-    if app_bundle().is_none() {
+    if installed() == Installed::No {
         return;
     }
     cx.spawn(async move |cx| {
@@ -86,51 +117,57 @@ pub fn check_now(cx: &mut App) {
 async fn fetch(cx: &mut AsyncApp) -> Result<Option<Release>, String> {
     cx.background_executor()
         .spawn(async move {
-            let json = curl(&[LATEST, "-H", "Accept: application/vnd.github+json"])?;
-            let release = parse_release(&json)?;
-            if !newer(&release.version, env!("CARGO_PKG_VERSION")) {
+            let json = fetch_text(LATEST)?;
+            // Before looking for the download: an older release may have
+            // none for this system.
+            let latest = parse_version(&json)?;
+            if !newer(&latest, env!("CARGO_PKG_VERSION")) {
                 return Ok(None);
             }
-            Ok(Some(release))
+            parse_release(&json).map(Some)
         })
         .await
 }
 
 async fn offer(release: Release, cx: &mut AsyncApp) {
-    let bundle = app_bundle();
+    let installed = installed();
+    let app = match &installed {
+        Installed::App(app) => Some(app.clone()),
+        _ => None,
+    };
     let detail = format!(
         "You have {}.{}\n\n{}",
         env!("CARGO_PKG_VERSION"),
-        if bundle.is_some() {
-            ""
-        } else {
-            " Motty isn't running from an app bundle, so it can't update itself."
+        match installed {
+            Installed::App(_) => "",
+            Installed::Package => " Download the new .deb and install it over this one.",
+            Installed::No => " This Motty isn't an installed one, so it can't update itself.",
         },
         excerpt(&release.notes, 900)
     );
     let title = format!("Motty {} is available", release.version);
-    let buttons: &[&str] = if bundle.is_some() {
-        &["Install and Restart", "Release Notes", "Later"]
-    } else {
-        &["Release Notes", "Later"]
+    let buttons: &[&str] = match installed {
+        Installed::App(_) => &["Install and Restart", "Release Notes", "Later"],
+        Installed::Package => &["Open Download Page", "Later"],
+        Installed::No => &["Release Notes", "Later"],
     };
     let Some(answer) = ask(cx, PromptLevel::Info, &title, &detail, buttons).await else {
         return;
     };
-    match (buttons[answer], bundle) {
-        ("Install and Restart", Some(bundle)) => install(release, bundle, cx).await,
-        ("Release Notes", _) => {
+    match (buttons[answer], app) {
+        ("Install and Restart", Some(app)) => install(release, app, cx).await,
+        ("Release Notes" | "Open Download Page", _) => {
             cx.update(|cx| cx.open_url(&release.page));
         }
         _ => {}
     }
 }
 
-async fn install(release: Release, bundle: PathBuf, cx: &mut AsyncApp) {
-    let target = bundle.clone();
+async fn install(release: Release, app: PathBuf, cx: &mut AsyncApp) {
+    let target = app.clone();
     let done = cx
         .background_executor()
-        .spawn(async move { replace_bundle(&release, &target) })
+        .spawn(async move { replace(&release, &target, PUBLIC_KEY) })
         .await;
     if let Err(e) = done {
         tracing::error!("update failed: {e}");
@@ -144,34 +181,62 @@ async fn install(release: Release, bundle: PathBuf, cx: &mut AsyncApp) {
         .await;
         return;
     }
-    relaunch_after_exit(&bundle);
+    relaunch_after_exit(&app);
     cx.update(|cx| cx.quit());
 }
 
-/// Downloads, verifies and swaps the bundle. Blocking; runs off the main thread.
-fn replace_bundle(release: &Release, bundle: &Path) -> Result<(), String> {
-    let expected = release
-        .sha256
-        .clone()
-        .ok_or("The release lists no SHA-256 for Motty.dmg, so the download can't be checked.")?;
+/// Downloads the release's app to `to` and makes sure it's Motty's.
+/// Blocking; runs off the main thread.
+fn download(release: &Release, to: &Path, key: &str) -> Result<(), String> {
+    let expected = release.sha256.as_deref().ok_or_else(|| {
+        format!("The release lists no SHA-256 for {ASSET}, so the download can't be checked.")
+    })?;
+    fetch_file(&release.download, to)?;
+    let actual = sha256_file(to)?;
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err(format!(
+            "The download doesn't match the release's SHA-256 ({actual}).",
+        ));
+    }
+    let signature = release.signature.as_deref().ok_or_else(|| {
+        format!("The release has no signature for {ASSET}, so it can't be trusted.")
+    })?;
+    let signature = fetch_text(signature)?;
+    let bytes = std::fs::read(to).map_err(|e| e.to_string())?;
+    verify(&bytes, &signature, key)
+}
+
+/// Downloads, verifies and swaps the AppImage. The new file takes the old
+/// one's name in one step; the running copy keeps the old file open.
+#[cfg(not(target_os = "macos"))]
+fn replace(release: &Release, image: &Path, key: &str) -> Result<(), String> {
+    let new = image.with_extension(format!("update-{}", std::process::id()));
+    let result = download(release, &new, key).and_then(|()| {
+        make_executable(&new)
+            .and_then(|()| std::fs::rename(&new, image))
+            .map_err(|e| format!("Couldn't replace {}: {e}", image.display()))
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    result
+}
+
+#[cfg(not(target_os = "macos"))]
+fn make_executable(file: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755))
+}
+
+/// Downloads, verifies and swaps the bundle.
+#[cfg(target_os = "macos")]
+fn replace(release: &Release, bundle: &Path, key: &str) -> Result<(), String> {
     let tmp = std::env::temp_dir().join(format!("motty-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let result = (|| {
         let dmg = tmp.join(ASSET);
-        curl(&[&release.dmg, "--max-time", "900", "-o", path_str(&dmg)?])?;
-        let actual = sha256_file(&dmg)?;
-        if !actual.eq_ignore_ascii_case(&expected) {
-            return Err(format!(
-                "The download doesn't match the release's SHA-256 ({actual}).",
-            ));
-        }
-        let signature = curl(&[release
-            .signature
-            .as_deref()
-            .ok_or("The release has no signature for Motty.dmg, so it can't be trusted.")?])?;
-        let bytes = std::fs::read(&dmg).map_err(|e| e.to_string())?;
-        verify(&bytes, &signature, PUBLIC_KEY)?;
+        download(release, &dmg, key)?;
         let mount = tmp.join("mnt");
         run(
             "hdiutil",
@@ -211,6 +276,7 @@ fn replace_bundle(release: &Release, bundle: &Path) -> Result<(), String> {
 }
 
 /// Moves the new bundle into place, putting the old one back if that fails.
+#[cfg(target_os = "macos")]
 fn swap(bundle: &Path, staged: &Path) -> Result<(), String> {
     let old = bundle.with_extension("app.old");
     let _ = std::fs::remove_dir_all(&old);
@@ -224,14 +290,21 @@ fn swap(bundle: &Path, staged: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens the bundle again once this process is gone (gives up after ten
+/// Opens the app again once this process is gone (gives up after ten
 /// minutes, in case quitting was cancelled).
-fn relaunch_after_exit(bundle: &Path) {
-    let script = "i=0; while kill -0 \"$0\" 2>/dev/null && [ $i -lt 3000 ]; do sleep 0.2; i=$((i+1)); done; \
-                  kill -0 \"$0\" 2>/dev/null || open \"$1\"";
+fn relaunch_after_exit(app: &Path) {
+    let open = if cfg!(target_os = "macos") {
+        "open \"$1\""
+    } else {
+        "exec \"$1\""
+    };
+    let script = format!(
+        "i=0; while kill -0 \"$0\" 2>/dev/null && [ $i -lt 3000 ]; do sleep 0.2; i=$((i+1)); done; \
+         kill -0 \"$0\" 2>/dev/null || {open}"
+    );
     let _ = Command::new("/bin/sh")
-        .args(["-c", script, &std::process::id().to_string()])
-        .arg(bundle)
+        .args(["-c", &script, &std::process::id().to_string()])
+        .arg(app)
         .spawn();
 }
 
@@ -267,38 +340,49 @@ fn app_bundle() -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+fn parse_json(json: &str) -> Result<serde_json::Value, String> {
+    serde_json::from_str(json).map_err(|e| format!("Unexpected reply from GitHub: {e}"))
+}
+
+fn version_of(release: &serde_json::Value) -> Result<String, String> {
+    let tag = release["tag_name"].as_str();
+    let tag = tag.ok_or("GitHub's reply has no release tag.")?;
+    Ok(tag.trim_start_matches('v').to_owned())
+}
+
+fn parse_version(json: &str) -> Result<String, String> {
+    version_of(&parse_json(json)?)
+}
+
 fn parse_release(json: &str) -> Result<Release, String> {
-    let v: serde_json::Value =
-        serde_json::from_str(json).map_err(|e| format!("Unexpected reply from GitHub: {e}"))?;
-    let tag = v["tag_name"]
-        .as_str()
-        .ok_or("GitHub's reply has no release tag.")?;
+    let v = parse_json(json)?;
+    let version = version_of(&v)?;
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
     let asset = |name: &str| assets.iter().find(|a| a["name"].as_str() == Some(name));
-    let dmg = asset(ASSET).ok_or("The latest release has no Motty.dmg.")?;
-    let mut sha256 = dmg["digest"]
+    let app = asset(ASSET).ok_or_else(|| format!("Motty {version} has no {ASSET}."))?;
+    let mut sha256 = app["digest"]
         .as_str()
         .and_then(|d| d.strip_prefix("sha256:"))
         .map(str::to_owned);
     if sha256.is_none()
         && let Some(url) = asset(SUMS).and_then(|a| a["browser_download_url"].as_str())
-        && let Ok(sums) = curl(&[url])
+        && let Ok(sums) = fetch_text(url)
     {
         sha256 = sum_for(&sums, ASSET);
     }
     Ok(Release {
-        version: tag.trim_start_matches('v').to_owned(),
+        version,
         notes: v["body"].as_str().unwrap_or_default().to_owned(),
         page: v["html_url"]
             .as_str()
             .unwrap_or("https://github.com/farvisun/motty/releases/latest")
             .to_owned(),
-        dmg: dmg["browser_download_url"]
+        download: app["browser_download_url"]
             .as_str()
-            .ok_or("Motty.dmg has no download link.")?
+            .ok_or_else(|| format!("{ASSET} has no download link."))?
             .to_owned(),
         sha256,
-        signature: asset(SIGNATURE)
+        signature: asset(&format!("{ASSET}.sig"))
             .and_then(|a| a["browser_download_url"].as_str())
             .map(str::to_owned),
     })
@@ -369,25 +453,54 @@ fn excerpt(notes: &str, max: usize) -> String {
     format!("{}\n…", notes[..cut].trim_end())
 }
 
-fn curl(args: &[&str]) -> Result<String, String> {
-    let mut cmd = Command::new("/usr/bin/curl");
-    cmd.args([
-        "-fsSL",
-        "--connect-timeout",
-        "15",
-        "--max-time",
-        "60",
-        "-A",
-        concat!("Motty/", env!("CARGO_PKG_VERSION")),
-    ]);
+const AGENT: &str = concat!("Motty/", env!("CARGO_PKG_VERSION"));
+
+fn fetch_text(url: &str) -> Result<String, String> {
+    fetch_url(url, None)
+}
+
+fn fetch_file(url: &str, to: &Path) -> Result<(), String> {
+    fetch_url(url, Some(to)).map(drop)
+}
+
+/// Downloads `url` with curl, else wget (Ubuntu's desktop comes with that
+/// one only); returns the text when it isn't for a file.
+fn fetch_url(url: &str, to: Option<&Path>) -> Result<String, String> {
     // GUI apps don't see the shell's proxy variables; use the system proxy.
-    if std::env::var_os("https_proxy").is_none()
-        && std::env::var_os("HTTPS_PROXY").is_none()
-        && let Some(proxy) = system_proxy()
-    {
-        cmd.args(["--proxy", &proxy]);
+    let proxy =
+        if std::env::var_os("https_proxy").is_none() && std::env::var_os("HTTPS_PROXY").is_none() {
+            system_proxy()
+        } else {
+            None
+        };
+    let time = if to.is_some() { "900" } else { "60" };
+    let file = to.map(path_str).transpose()?;
+    let mut curl = Command::new(if cfg!(target_os = "macos") {
+        "/usr/bin/curl"
+    } else {
+        "curl"
+    });
+    curl.args(["-fsSL", "--connect-timeout", "15", "--max-time", time]);
+    curl.args(["-A", AGENT]);
+    if let Some(proxy) = &proxy {
+        curl.args(["--proxy", proxy]);
     }
-    let out = cmd.args(args).output().map_err(|e| e.to_string())?;
+    if let Some(file) = file {
+        curl.args(["-o", file]);
+    }
+    let out = match curl.arg(url).output() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let mut wget = Command::new("wget");
+            wget.args(["-nv", "--timeout", "15", "--tries", "2", "-U", AGENT]);
+            // It takes no SOCKS proxy.
+            if let Some(proxy) = proxy.filter(|p| p.starts_with("http")) {
+                wget.env("https_proxy", proxy);
+            }
+            wget.args(["-O", file.unwrap_or("-"), url]).output()
+        }
+        out => out,
+    }
+    .map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(if err.is_empty() {
@@ -399,7 +512,34 @@ fn curl(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// The HTTPS (or SOCKS) proxy from GNOME's settings.
+#[cfg(not(target_os = "macos"))]
+fn system_proxy() -> Option<String> {
+    let get = |schema: &str, key: &str| {
+        let out = Command::new("gsettings")
+            .args(["get", schema, key])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let value = text.trim().trim_matches('\'').to_owned();
+        (!value.is_empty() && value != "0").then_some(value)
+    };
+    if get("org.gnome.system.proxy", "mode")? != "manual" {
+        return None;
+    }
+    let of = |kind: &str, scheme: &str| {
+        let schema = format!("org.gnome.system.proxy.{kind}");
+        Some(format!(
+            "{scheme}://{}:{}",
+            get(&schema, "host")?,
+            get(&schema, "port")?
+        ))
+    };
+    of("https", "http").or_else(|| of("socks", "socks5h"))
+}
+
 /// The HTTPS (or SOCKS) proxy from System Settings, as a curl `--proxy` value.
+#[cfg(target_os = "macos")]
 fn system_proxy() -> Option<String> {
     let out = Command::new("/usr/sbin/scutil")
         .arg("--proxy")
@@ -408,6 +548,7 @@ fn system_proxy() -> Option<String> {
     parse_scutil_proxy(&String::from_utf8_lossy(&out.stdout))
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn parse_scutil_proxy(text: &str) -> Option<String> {
     let get = |key: &str| {
         text.lines().find_map(|l| {
@@ -432,6 +573,7 @@ fn parse_scutil_proxy(text: &str) -> Option<String> {
     None
 }
 
+#[cfg(target_os = "macos")]
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
     let out = Command::new(program)
         .args(args)
@@ -485,14 +627,89 @@ mod tests {
 
     #[test]
     fn reads_a_release() {
-        let json = r#"{"tag_name":"v0.3.0","body":"notes","html_url":"https://x/r",
-            "assets":[{"name":"Motty.dmg","browser_download_url":"https://x/Motty.dmg","digest":"sha256:abc"}]}"#;
+        let json = r#"{"tag_name":"v0.3.0","body":"notes","html_url":"https://x/r","assets":[
+            {"name":"Motty.dmg","browser_download_url":"https://x/Motty.dmg","digest":"sha256:mac"},
+            {"name":"Motty.dmg.sig","browser_download_url":"https://x/mac.sig"},
+            {"name":"Motty-x86_64.AppImage","browser_download_url":"https://x/pc","digest":"sha256:pc"},
+            {"name":"Motty-x86_64.AppImage.sig","browser_download_url":"https://x/pc.sig"},
+            {"name":"Motty-aarch64.AppImage","browser_download_url":"https://x/arm","digest":"sha256:arm"},
+            {"name":"Motty-aarch64.AppImage.sig","browser_download_url":"https://x/arm.sig"}]}"#;
+        let (download, sha, sig) = if cfg!(target_os = "macos") {
+            ("https://x/Motty.dmg", "mac", "https://x/mac.sig")
+        } else if cfg!(target_arch = "aarch64") {
+            ("https://x/arm", "arm", "https://x/arm.sig")
+        } else {
+            ("https://x/pc", "pc", "https://x/pc.sig")
+        };
         let r = parse_release(json).unwrap();
         assert_eq!(r.version, "0.3.0");
-        assert_eq!(r.dmg, "https://x/Motty.dmg");
-        assert_eq!(r.sha256.as_deref(), Some("abc"));
-        assert_eq!(r.signature, None);
-        assert!(parse_release(r#"{"tag_name":"v1","assets":[]}"#).is_err());
+        assert_eq!(r.download, download);
+        assert_eq!(r.sha256.as_deref(), Some(sha));
+        assert_eq!(r.signature.as_deref(), Some(sig));
+        // One without this system's download still says which it is.
+        let other = r#"{"tag_name":"v1","assets":[]}"#;
+        assert!(parse_release(other).is_err());
+        assert_eq!(parse_version(other).as_deref(), Ok("1"));
+    }
+
+    #[test]
+    fn an_unsigned_download_is_refused() {
+        let dir = std::env::temp_dir().join(format!("motty-unsigned-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let served = dir.join("served");
+        std::fs::write(&served, "test\n").unwrap();
+        let mut release = Release {
+            version: "9".into(),
+            notes: String::new(),
+            page: String::new(),
+            download: format!("file://{}", served.display()),
+            sha256: Some(sha256_file(&served).unwrap()),
+            signature: None,
+        };
+        let to = dir.join("new");
+        let refused = |r: &Release| download(r, &to, PUBLIC_KEY).unwrap_err();
+        assert!(refused(&release).contains("no signature"));
+        let bad = dir.join("bad.sig");
+        std::fs::write(&bad, BASE64.encode([7u8; 64])).unwrap();
+        release.signature = Some(format!("file://{}", bad.display()));
+        assert!(refused(&release).contains("doesn't match Motty's release key"));
+        release.sha256 = Some("00".into());
+        assert!(refused(&release).contains("SHA-256"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_signed_appimage_takes_the_old_ones_place() {
+        use ed25519_dalek::{Signer as _, SigningKey};
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("motty-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (image, served, sig) = (dir.join("Motty.AppImage"), dir.join("new"), dir.join("sig"));
+        std::fs::write(&image, "old").unwrap();
+        std::fs::write(&served, "new").unwrap();
+        let signer = SigningKey::from_bytes(&[7; 32]);
+        let key = BASE64.encode(signer.verifying_key().as_bytes());
+        let release = Release {
+            version: "9".into(),
+            notes: String::new(),
+            page: String::new(),
+            download: format!("file://{}", served.display()),
+            sha256: Some(sha256_file(&served).unwrap()),
+            signature: Some(format!("file://{}", sig.display())),
+        };
+        // Signed by someone else: the old one stays, and nothing is left.
+        std::fs::write(&sig, BASE64.encode([1u8; 64])).unwrap();
+        assert!(replace(&release, &image, &key).is_err());
+        assert_eq!(std::fs::read(&image).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+
+        std::fs::write(&sig, BASE64.encode(signer.sign(b"new").to_bytes())).unwrap();
+        replace(&release, &image, &key).unwrap();
+        assert_eq!(std::fs::read(&image).unwrap(), b"new");
+        let mode = std::fs::metadata(&image).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
