@@ -92,3 +92,7 @@ in its run), so it's left out above.
 Still behind Otty: CPU while a spinner shows (each step redraws the whole
 window, terminals included), idle CPU, and the repaint case, where CoreText
 shaping of changed rows is ~90 % of the frame.
+
+## Linux
+
+First numbers, from a desktop with Ubuntu 26.04: [2026-12-29](2026-12-29-linux.md).
