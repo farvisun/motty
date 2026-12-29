@@ -355,7 +355,16 @@ fn b(keys: &'static str, action: impl Action, context: Option<&'static str>) -> 
     }
 }
 
+/// The default shortcuts on this system.
 fn defaults() -> Vec<DefaultKey> {
+    if cfg!(target_os = "macos") {
+        mac_defaults()
+    } else {
+        ctrl_defaults()
+    }
+}
+
+fn mac_defaults() -> Vec<DefaultKey> {
     vec![
         b("cmd-c", Copy, TERMINAL),
         b("cmd-v", Paste, TERMINAL),
@@ -472,6 +481,83 @@ fn defaults() -> Vec<DefaultKey> {
         b("cmd-alt-pagedown", ScrollLineDown, TERMINAL),
         b("cmd-up", ScrollToPreviousPrompt, TERMINAL),
         b("cmd-down", ScrollToNextPrompt, TERMINAL),
+    ]
+}
+
+/// Linux and Windows. Ctrl with a letter belongs to the program in the
+/// terminal, so shortcuts there take Shift too, as other terminals do; the
+/// editor has no such program and uses plain Ctrl. Ctrl+Shift+U is left to
+/// the input method (Unicode entry).
+fn ctrl_defaults() -> Vec<DefaultKey> {
+    vec![
+        b("ctrl-shift-c", Copy, TERMINAL),
+        b("ctrl-shift-v", Paste, TERMINAL),
+        b("ctrl-shift-a", SelectAll, TERMINAL),
+        b("ctrl-shift-k", Clear, TERMINAL),
+        b("ctrl-c", Copy, EDITOR),
+        b("ctrl-v", Paste, EDITOR),
+        b("ctrl-shift-v", PastePlainText, EDITOR),
+        b("ctrl-a", SelectAll, EDITOR),
+        b("ctrl-x", Cut, EDITOR),
+        b("ctrl-z", Undo, EDITOR),
+        b("ctrl-y", Redo, EDITOR),
+        b("ctrl-shift-z", Redo, EDITOR),
+        b("ctrl-s", Save, EDITOR),
+        b("ctrl-e", TogglePreview, EDITOR),
+        b("alt-z", ToggleSoftWrap, EDITOR),
+        b("ctrl-r", ReloadFile, EDITOR),
+        b("ctrl-shift-s", SaveRecipe, TERMINAL),
+        b("ctrl-shift-f", Find, TERMINAL),
+        b("ctrl-shift-g", FindNext, TERMINAL),
+        b("ctrl-shift-h", FindPrevious, TERMINAL),
+        b("ctrl-shift-i", ToggleComposer, TERMINAL),
+        b("ctrl-shift-m", TogglePromptQueue, TERMINAL),
+        b("ctrl-alt-enter", SendToChat, WORKSPACE),
+        b("ctrl-shift-space", ToggleViMode, TERMINAL),
+        b("ctrl-=", IncreaseFontSize, TERMINAL),
+        b("ctrl-+", IncreaseFontSize, TERMINAL),
+        b("ctrl--", DecreaseFontSize, TERMINAL),
+        b("ctrl-0", ResetFontSize, TERMINAL),
+        b("ctrl-,", OpenSettings, None),
+        b("ctrl-shift-n", NewWindow, None),
+        b("ctrl-shift-q", CloseWindow, WORKSPACE),
+        b("ctrl-shift-t", NewTab, WORKSPACE),
+        b("ctrl-shift-w", CloseTab, WORKSPACE),
+        b("ctrl-shift-z", ReopenClosedTab, WORKSPACE),
+        b("ctrl-alt-u", ShowNextUnread, WORKSPACE),
+        b("ctrl-alt-f", GlobalSearch, WORKSPACE),
+        b("ctrl-shift-p", CommandPalette, WORKSPACE),
+        b("ctrl-shift-o", OpenQuickly, WORKSPACE),
+        b("ctrl-shift-j", JumpTo, WORKSPACE),
+        b("ctrl-tab", NextTab, WORKSPACE),
+        b("ctrl-pagedown", NextTab, WORKSPACE),
+        b("ctrl-shift-tab", PreviousTab, WORKSPACE),
+        b("ctrl-pageup", PreviousTab, WORKSPACE),
+        b("alt-1", ActivateTab1, WORKSPACE),
+        b("alt-2", ActivateTab2, WORKSPACE),
+        b("alt-3", ActivateTab3, WORKSPACE),
+        b("alt-4", ActivateTab4, WORKSPACE),
+        b("alt-5", ActivateTab5, WORKSPACE),
+        b("alt-6", ActivateTab6, WORKSPACE),
+        b("alt-7", ActivateTab7, WORKSPACE),
+        b("alt-8", ActivateTab8, WORKSPACE),
+        b("alt-9", ActivateLastTab, WORKSPACE),
+        b("ctrl-shift-l", ToggleTabsPanel, WORKSPACE),
+        b("ctrl-shift-r", ToggleDetailsPanel, WORKSPACE),
+        b("ctrl-shift-d", SplitRight, WORKSPACE),
+        b("ctrl-shift-e", SplitDown, WORKSPACE),
+        b("alt-shift-left", FocusPaneLeft, WORKSPACE),
+        b("alt-shift-right", FocusPaneRight, WORKSPACE),
+        b("alt-shift-up", FocusPaneUp, WORKSPACE),
+        b("alt-shift-down", FocusPaneDown, WORKSPACE),
+        b("ctrl-shift-enter", ZoomSplit, WORKSPACE),
+        b("f11", ToggleFullScreen, WORKSPACE),
+        b("shift-pageup", ScrollPageUp, TERMINAL),
+        b("shift-pagedown", ScrollPageDown, TERMINAL),
+        b("shift-home", ScrollToTop, TERMINAL),
+        b("shift-end", ScrollToBottom, TERMINAL),
+        b("ctrl-shift-up", ScrollToPreviousPrompt, TERMINAL),
+        b("ctrl-shift-down", ScrollToNextPrompt, TERMINAL),
     ]
 }
 
@@ -858,6 +944,35 @@ fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A chord may mean one thing in the editor and another around it, but
+    /// only one thing in each place.
+    #[test]
+    fn default_chords_are_unambiguous() {
+        for keys in [mac_defaults(), ctrl_defaults()] {
+            let mut seen = std::collections::HashSet::new();
+            for d in keys {
+                assert!(gpui::Keystroke::parse(d.keys).is_ok(), "{}", d.keys);
+                assert!(seen.insert((normalize(d.keys), d.context)), "{}", d.keys);
+            }
+        }
+    }
+
+    /// Ctrl with a letter is the shell's, and Ctrl+Shift+U the input
+    /// method's.
+    #[test]
+    fn ctrl_letters_stay_with_the_program() {
+        for d in ctrl_defaults() {
+            let ks = gpui::Keystroke::parse(d.keys).unwrap();
+            let m = ks.modifiers;
+            assert!(!m.platform, "{}", d.keys);
+            assert_ne!(normalize(d.keys), "ctrl-shift-u");
+            let letter = ks.key.len() == 1 && ks.key.as_bytes()[0].is_ascii_alphabetic();
+            if d.context != EDITOR && letter && m.control {
+                assert!(m.shift || m.alt, "{}", d.keys);
+            }
+        }
+    }
 
     #[test]
     fn config_chords_match_gpui_keystrokes() {
