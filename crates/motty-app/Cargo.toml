@@ -12,7 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 gpui.workspace = true
-gpui_platform = { workspace = true, features = ["font-kit"] }
+# font-kit draws text on macOS; wayland and x11 are Linux's window systems.
+gpui_platform = { workspace = true, features = ["font-kit", "wayland", "x11"] }
 anyhow.workspace = true
 libc = "0.2"
 async-channel = "2"
