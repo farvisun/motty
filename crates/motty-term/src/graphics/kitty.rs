@@ -259,7 +259,7 @@ fn supports(action: u8, key: u8, value: &str) -> bool {
             value.as_bytes().first().map(u8::to_ascii_lowercase),
             Some(b'a' | b'i' | b'n' | b'c' | b'p' | b'q' | b'r' | b'x' | b'y' | b'z')
         ),
-        b'x' | b'y' | b'z' if action == b'd' => true,
+        b'x'..=b'z' if action == b'd' => true,
         _ => false,
     }
 }
